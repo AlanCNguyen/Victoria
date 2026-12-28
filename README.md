@@ -1,9 +1,6 @@
 # Victoria
 
-Prototype for a driving-focused car chase game, built on Unreal Engine 5.9 (C++ + Chaos Vehicles).
-
-The C++ code works without any input assets. The project starts you on foot in first person.
-Walk up to a car, press **E** to get in, and drive from the cockpit camera.
+Immersive Sim with FPS Shooter elements 
 
 ## Requirements
 
