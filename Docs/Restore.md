@@ -80,6 +80,9 @@ Files already tracked this way show up in `git status` as normal.
 
 ## 5. Build
 
+The clone includes the EngineWire MCP plugin (`Plugins/EngineWire`, 0.6.1-beta-c,
+<https://github.com/ChiR24/Unreal_mcp>), used for development. This build compiles it.
+
 With the editor closed:
 
 ```bash
@@ -115,7 +118,6 @@ materials and load errors in the Output Log. Do not save anything that looks bro
 
 ## Not required
 
-- EngineWire (editor MCP plugin): <https://github.com/ChiR24/Unreal_mcp>, version 0.6.1-beta-c.
 - Polygonflow Dash and its `Content/Polygonflow` assets. No references to them were found
   in the other content.
 

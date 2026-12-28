@@ -1,0 +1,197 @@
+// Copyright (c) 2025 EngineWire Contributors
+
+#include "Crowd/McpCrowd.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Components/StaticMeshComponent.h"
+#include "EdGraphSchema_K2.h"
+#include "Engine/Blueprint.h"
+#include "Engine/BlueprintGeneratedClass.h"
+#include "Engine/SimpleConstructionScript.h"
+#include "Foundation/BridgeHelpers/Blueprints/McpScsLookup.h"
+#include "GameFramework/Character.h"
+#include "Kismet2/BlueprintEditorUtils.h"
+#include "Kismet2/KismetEditorUtilities.h"
+#include "Misc/AutomationTest.h"
+#include "NavModifierComponent.h"
+#include "UObject/Package.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpCrowdTest, "EngineWire.GameplayAI.Crowd",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FMcpCrowdTest::RunTest(const FString& Parameters)
+{
+	using namespace McpCrowdFlow;
+	{
+		// The slowest walk first: (S0, S1) walks 0 + 10 (least total, slowest 10), (S1, S0) walks 6 + 5 (slowest 6).
+		FProblem P;
+		P.Agents = 2;
+		P.Slots = 2;
+		P.Demand = {2};
+		P.SlotServes = {{0}, {0}};
+		P.SlotCost = {0.0, 6.0, 5.0, 10.0};
+		P.HomeCost = {0.0, 0.0};
+		const FPlan Plan = Solve(P);
+		TestTrue(TEXT("bottleneck: complete"), Plan.bComplete);
+		TestEqual(TEXT("bottleneck: agent 0 takes slot 1"), Plan.Slot[0], 1);
+		TestEqual(TEXT("bottleneck: agent 1 takes slot 0"), Plan.Slot[1], 0);
+		TestEqual(TEXT("bottleneck: the slowest walk is 6"), Plan.Bottleneck, 6.0, 1e-9);
+		TestEqual(TEXT("bottleneck: total 11"), Plan.Total, 11.0, 1e-9);
+	}
+	{
+		// Among plans with the least bottleneck (4: agent 2 must go home), the least total: (S0, S1) walks 1 + 2, (S1, S0) 3 + 4.
+		FProblem P;
+		P.Agents = 3;
+		P.Slots = 2;
+		P.Demand = {2};
+		P.SlotServes = {{0}, {0}};
+		P.SlotCost = {1.0, 3.0, 4.0, 2.0, 9.0, 9.0};
+		P.HomeCost = {9.0, 9.0, 4.0};
+		const FPlan Plan = Solve(P);
+		TestEqual(TEXT("total: agent 0 at slot 0"), Plan.Slot[0], 0);
+		TestEqual(TEXT("total: agent 1 at slot 1"), Plan.Slot[1], 1);
+		TestEqual(TEXT("total: agent 2 home"), Plan.Slot[2], static_cast<int32>(INDEX_NONE));
+		TestEqual(TEXT("total: bottleneck 4"), Plan.Bottleneck, 4.0, 1e-9);
+		TestEqual(TEXT("total: 1 + 2 + 4"), Plan.Total, 7.0, 1e-9);
+	}
+	{
+		// Three agents for an activity with two slots: incomplete, one short, the third agent home.
+		FProblem P;
+		P.Agents = 3;
+		P.Slots = 2;
+		P.Demand = {3};
+		P.SlotServes = {{0}, {0}};
+		P.SlotCost = {1.0, 1.0, 1.0, 1.0, 1.0, 1.0};
+		P.HomeCost = {0.0, 0.0, 0.0};
+		const FPlan Plan = Solve(P);
+		TestFalse(TEXT("short: incomplete"), Plan.bComplete);
+		TestEqual(TEXT("short: one agent missing"), Plan.Short[0], 1);
+		TestEqual(TEXT("short: all three placed somewhere"), Plan.Placed, 3);
+	}
+	{
+		// A slot for two activities serves one of them: Read needs 1 and Eat 1 from slots {both} and {Eat}.
+		FProblem P;
+		P.Agents = 2;
+		P.Slots = 2;
+		P.Demand = {1, 1};
+		P.SlotServes = {{0, 1}, {1}};
+		P.SlotCost = {1.0, 1.0, 1.0, 1.0};
+		P.HomeCost = {0.0, 0.0};
+		const FPlan Plan = Solve(P);
+		TestTrue(TEXT("shared slot: complete"), Plan.bComplete);
+		const int32 AtBoth = Plan.Slot[0] == 0 ? 0 : 1;
+		TestEqual(TEXT("shared slot: the slot for both serves Read"), Plan.Activity[AtBoth], 0);
+		TestEqual(TEXT("shared slot: the other serves Eat"), Plan.Activity[1 - AtBoth], 1);
+	}
+	{
+		// An agent with no way anywhere cannot be placed.
+		FProblem P;
+		P.Agents = 1;
+		P.Slots = 1;
+		P.Demand = {1};
+		P.SlotServes = {{0}};
+		P.SlotCost = {-1.0};
+		P.HomeCost = {-1.0};
+		const FPlan Plan = Solve(P);
+		TestFalse(TEXT("no way: incomplete"), Plan.bComplete);
+		TestEqual(TEXT("no way: nobody placed"), Plan.Placed, 0);
+	}
+	{
+		// Periods: work 9-17 (4), lunch 12-13 (2), night 22-6 (1).
+		using namespace McpCrowd;
+		FSchedule S;
+		const FGameplayTag Any;  // tags are not looked at by Split beyond identity
+		FRow Work{Any, 9 * 60, 17 * 60, 4}, Lunch{Any, 12 * 60, 13 * 60, 2}, Night{Any, 22 * 60, 6 * 60, 1};
+		S.Rows = {Work, Lunch, Night};
+		Split(S);
+		TestEqual(TEXT("periods: 0, 6, 9, 12, 13, 17, 22"), S.Periods.Num(), 7);
+		TestEqual(TEXT("periods: six at noon"), S.MostAgents, 6);
+		TestEqual(TEXT("periods: 12:30 is the lunch period"), S.Periods[PeriodAt(S, 12 * 60 + 30)].From, 12 * 60);
+		TestEqual(TEXT("periods: 23:00 is the night"), S.Periods[PeriodAt(S, 23 * 60)].From, 22 * 60);
+		TestTrue(TEXT("periods: the night covers 03:00"), Night.Covers(3 * 60));
+		TestFalse(TEXT("periods: the night is over at 07:00"), Night.Covers(7 * 60));
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpCrowdHomesShortTest, "EngineWire.GameplayAI.Crowd.HomesShort",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// Too few homes found round a point: the refusal states how far the bounded search looked (its last ring, 63 spacings
+// of 100 cm out), not that the navmesh holds no more, which a long corridor past that ring does.
+bool FMcpCrowdHomesShortTest::RunTest(const FString& Parameters)
+{
+	const FString Why = McpCrowd::HomesShortWhy(FVector::ZeroVector, 64, 80, 100.0);
+	TestTrue(TEXT("homes: the search's reach is stated"), Why.Contains(TEXT("out to 6300 cm each way, found 64")));
+	TestFalse(TEXT("homes: no capacity is claimed for the navmesh"), Why.Contains(TEXT("has room for")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpCrowdSeatObstaclesTest, "EngineWire.GameplayAI.Crowd.SeatObstacles",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// Each agent Blueprint keeps its own seat obstacle beside it, the size of its own capsule: two crowds of different
+// agents planned on one plan Blueprint no longer share one, and no agent's obstacle is the agent itself.
+bool FMcpCrowdSeatObstaclesTest::RunTest(const FString& Parameters)
+{
+	using namespace McpCrowd;
+	const FString Villager = SeatObstaclePath(TEXT("/Game/NPC/BP_Villager.BP_Villager"));
+	TestEqual(TEXT("obstacle: beside the agent"), Villager, FString(TEXT("/Game/NPC/BP_Villager_Obstacle")));
+	TestEqual(TEXT("obstacle: the same agent named by its package reuses it"), SeatObstaclePath(TEXT("/Game/NPC/BP_Villager")), Villager);
+	TestNotEqual(TEXT("obstacle: another agent has its own"), SeatObstaclePath(TEXT("/Game/NPC/BP_Ogre.BP_Ogre")), Villager);
+	TestNotEqual(TEXT("obstacle: an agent named like a plan's obstacle is not its own obstacle"),
+		SeatObstaclePath(TEXT("/Game/AI/BP_Plan_Obstacle")), FString(TEXT("/Game/AI/BP_Plan_Obstacle")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FMcpCrowdSeatObstacleOwnTest, "EngineWire.GameplayAI.Crowd.SeatObstacleOwn",
+                                 EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+// Only a Blueprint that holds nothing but a seat obstacle is reused where an agent's obstacle is kept: a project's own
+// Blueprint there (a barricade with its mesh, an actor with variables or logic, a Character) is never taken over, given a
+// nav modifier and saved.
+bool FMcpCrowdSeatObstacleOwnTest::RunTest(const FString& Parameters)
+{
+	using namespace McpCrowd;
+	UPackage* Package = CreatePackage(*FString::Printf(TEXT("/Temp/McpCrowdSeatObstacleOwn_%s"), *FGuid::NewGuid().ToString(EGuidFormats::Digits)));
+	const auto Make = [Package](UClass* Parent, const TCHAR* Name)
+	{
+		return FKismetEditorUtilities::CreateBlueprint(Parent, Package, Name, BPTYPE_Normal, UBlueprint::StaticClass(), UBlueprintGeneratedClass::StaticClass());
+	};
+	UBlueprint* Obstacle = Make(AActor::StaticClass(), TEXT("BP_Guard_Obstacle"));
+	UBlueprint* Barricade = Make(AActor::StaticClass(), TEXT("BP_Barricade"));
+	UBlueprint* Counter = Make(AActor::StaticClass(), TEXT("BP_Counter"));
+	UBlueprint* Guard = Make(ACharacter::StaticClass(), TEXT("BP_Guard"));
+	UBlueprint* Modifier = Make(UNavModifierComponent::StaticClass(), TEXT("BP_GateModifier"));
+	UBlueprint* Gate = Make(AActor::StaticClass(), TEXT("BP_Gate"));
+	if (!TestTrue(TEXT("six Blueprints"), Obstacle && Barricade && Counter && Guard && Modifier && Modifier->GeneratedClass && Gate))
+	{
+		Package->MarkAsGarbage();
+		return false;
+	}
+	TestFalse(TEXT("own: no Blueprint is none"), HoldsOnlySeatObstacle(nullptr));
+	TestTrue(TEXT("own: a new Actor Blueprint holds nothing yet"), HoldsOnlySeatObstacle(Obstacle));
+	McpAddScsNode(Obstacle->SimpleConstructionScript, UNavModifierComponent::StaticClass(), TEXT("CrowdObstacle"));
+	TestTrue(TEXT("own: with its CrowdObstacle nav modifier it is a seat obstacle"), HoldsOnlySeatObstacle(Obstacle));
+
+	McpAddScsNode(Barricade->SimpleConstructionScript, UNavModifierComponent::StaticClass(), TEXT("CrowdObstacle"));
+	McpAddScsNode(Barricade->SimpleConstructionScript, UStaticMeshComponent::StaticClass(), TEXT("Mesh"));
+	TestFalse(TEXT("own: a barricade with a mesh beside the modifier is the project's"), HoldsOnlySeatObstacle(Barricade));
+
+	FEdGraphPinType Int;
+	Int.PinCategory = UEdGraphSchema_K2::PC_Int;
+	FBlueprintEditorUtils::AddMemberVariable(Counter, TEXT("Seats"), Int);
+	TestFalse(TEXT("own: an Actor Blueprint with a variable is the project's"), HoldsOnlySeatObstacle(Counter));
+	TestFalse(TEXT("own: a Character is no seat obstacle"), HoldsOnlySeatObstacle(Guard));
+
+	McpAddScsNode(Gate->SimpleConstructionScript, Modifier->GeneratedClass, TEXT("CrowdObstacle"));
+	TestFalse(TEXT("own: a CrowdObstacle of the project's own nav modifier Blueprint is the project's"), HoldsOnlySeatObstacle(Gate));
+
+	for (UBlueprint* Each : {Obstacle, Barricade, Counter, Guard, Gate, Modifier})
+	{
+		Each->MarkAsGarbage();
+	}
+	Package->MarkAsGarbage();
+	return true;
+}
+#endif

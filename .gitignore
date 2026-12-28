@@ -80,7 +80,8 @@ Content/MetaHumans/
 # Packaged game output
 /Builds/
 # Third-party, optional: see Docs/Restore.md "Not required"
-/Plugins/EngineWire/
+# (EngineWire is committed; keep its source folders named Build.)
+!Plugins/EngineWire/Source/**/Build/
 /Content/Polygonflow/
 # Scratch dumps left in the project root
 /_*.json

@@ -1,0 +1,30 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Dom/JsonObject.h"
+
+class UGameViewportClient;
+
+namespace McpUiHandlers {
+
+constexpr int32 MaxScreenshotPngBytesForBase64ForMcp = 3 * 1024 * 1024;
+
+FString MakeSafeUiScreenshotFilenameForMcp(
+    const TSharedPtr<FJsonObject> &Payload);
+
+FString MakeScreenshotTooLargeMessageForUiMcp(int32 SizeBytes);
+
+void AddViewportDetailsForUiScreenshot(
+    const TSharedPtr<FJsonObject> &Resp, UGameViewportClient *ViewportClient,
+    const FString &ActiveViewTargetPath, bool bHasPlayerCamera,
+    const FVector &ActiveCameraLocation, const FRotator &ActiveCameraRotation,
+    float ActiveCameraFov, const FVector2D &RenderedFov);
+
+// game_viewport with includeUI: the play viewport as the player sees it, the widget layer included, PNG-encoded at the
+// payload's resolution (McpUiScreenshotWidgetLayer.cpp). False with OutError and OutCode: INVALID_ARGUMENT for a
+// resolution the call cannot have, CAPTURE_FAILED when the play view is not on screen or gives no pixels.
+bool CaptureGameViewWithUiForMcp(UGameViewportClient *Client, const TSharedPtr<FJsonObject> &Payload,
+                                 TArray<uint8> &OutPng, FIntPoint &OutCaptured, FIntPoint &OutTarget, FString &OutError,
+                                 FString &OutCode);
+
+}
