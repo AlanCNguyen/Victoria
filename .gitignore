@@ -85,3 +85,6 @@ Content/MetaHumans/
 # Scratch dumps left in the project root
 /_*.json
 /nul
+
+# Dash plugin cache
+/DashLibData/
