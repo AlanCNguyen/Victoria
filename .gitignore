@@ -1,0 +1,87 @@
+# Unreal Engine generated folders
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+Build/
+.vs/
+.vscode/
+.idea/
+
+# Generated IDE / project files
+*.sln
+*.suo
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.opendb
+*.xcworkspace
+*.code-workspace
+
+# Plugin build output
+Plugins/*/Binaries/
+Plugins/*/Intermediate/
+
+# Vendor content from Fab — reinstall via Fab on clone (keeps repo size sane)
+# Room 106: exact Fab packages and rebuild instructions in Docs/PinecrestMotel.md
+Content/Fab/CRT_TV/
+# Pinecrest furniture sources; restore steps in Docs/PinecrestMotel.md.
+Content/OldFurniturePack_01/
+Content/FreeFurniturePack/
+Content/TableSet01/
+# Pinecrest 2K finishes; listing IDs and restore steps in Docs/PinecrestMotel.md
+Content/Fab/Megascans/Surfaces/Old_Decorative_Wallpaper_uf2vbflaw/
+Content/Fab/Megascans/Surfaces/Old_Decorative_Wallpaper_ufsnfccfw/
+Content/Fab/Megascans/Surfaces/Stucco_Wall_thqifbfg/
+Content/Fab/Megascans/Surfaces/Worn_Painted_Plaster_Wall_tlomdhrqx/
+Content/Fab/Megascans/Surfaces/Walnut_Veneer_tfdoebqc/
+Content/Fab/Megascans/Surfaces/Patterned_Carpet_Tiles_tespdll/
+Content/Fab/Megascans/Surfaces/Dirty_Ceramic_Tiles_tlzkfewew/
+Content/Fab/Megascans/Surfaces/Ceramic_Tiles_ui5ibbxg/
+Content/Fab/Megascans/Surfaces/Painted_Wooden_Planks_veviddydy/
+Content/Tablelamp/
+Content/Materials/M_Office.uasset
+Content/Meshes/SM_Books.uasset
+Content/Meshes/SM_Inkpen.uasset
+Content/Meshes/SM_Lamp.uasset
+Content/Meshes/SM_Radio.uasset
+Content/Meshes/SM_Table.uasset
+Content/Textures/T_Office_*.uasset
+Content/Maps/Overview_Office.umap
+Content/Env/Pinecrest/Hub/Vendor/
+# Black Forge Assets AR15 Magazine Pack x10 (d361e4c6), see Docs/LR300.md
+Content/Weapons/Magazines/
+# Downtown West Modular Pack: https://www.fab.com/listings/0faf8b5d-7a5f-4fee-a297-7a8efaba8896
+Content/Downtown_West/
+# European Hornbeam (Quixel Megascans): Fab listingId c6f917b6-ffcb-4b86-9d9f-5274ba7f6a8e
+Content/EuropeanHornbeam/
+Content/MSPresets/
+
+# BODYCAM FPS KIT (GAME DEV PRO): Fab listingId cc66e2c7-0a79-4436-a204-b6cdf9614960
+# Ships as a complete_project — create its sample project via the Epic launcher,
+# then migrate/copy needed content under Content/BodycamFPSKIT/
+Content/BodycamFPSKIT/
+
+# Door Animation Pack (Misery Studio): Fab cf8a5376-b12b-4c88-8887-0bf0b217b06f
+Content/Door_Animation_Pack/
+
+# m16A2 Weapon (Fps - Tps), AB3DX: Fab 651a472c-c867-4934-ad66-683bfa868472
+Content/m16A2/
+
+# NPC animation packs (wildcard — verify exact folder names after Fab install)
+# Phoenyx Anim Pack 2 (Black Phoenyx): https://www.fab.com/listings/fc22be59-e3dc-419d-96d8-766692e74e64
+Content/Phoenyx*/
+# Prisoner MocapAnimPack (RIB Studio): https://www.fab.com/listings/41ce0073-7199-4b48-9b96-f12fdba4bc02
+Content/Prisoner*/
+
+# MetaHuman characters are large binary assets generated in-editor — keep out of the repo
+Content/MetaHumans/
+
+# Packaged game output
+/Builds/
+# Third-party, optional: see Docs/Restore.md "Not required"
+/Plugins/EngineWire/
+/Content/Polygonflow/
+# Scratch dumps left in the project root
+/_*.json
+/nul

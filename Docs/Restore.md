@@ -1,0 +1,123 @@
+# Restoring Victoria from a fresh clone
+
+Vendor content is not in the repo. Follow these steps in order. This procedure has not
+yet been tested on a clean machine; correct it the first time you use it.
+
+Keep the repo **private**: it contains edited copies of licensed Fab assets.
+
+## 1. Tools
+
+- Unreal Engine 5.9 (examples assume `D:/Games/UE_5.9`)
+- Visual Studio with the C++ game development tools
+- Git and Git LFS
+- Epic Games Launcher, signed in to the **same account** that owns the Fab assets
+
+## 2. Clone
+
+```bash
+git lfs install
+git clone https://github.com/AlanCNguyen/Victoria.git
+```
+
+Do **not** open the project yet. Assets saved while packs are missing can lose references.
+
+## 3. Install the Fab packs (editor closed for Victoria)
+
+Listing URLs are `https://www.fab.com/listings/<id>` where a full ID is given. Short IDs are
+the listing ID prefix; find those in your Fab library by name. Prefer 2K or lower.
+
+### Core packs
+
+| Pack | Fab ID | Goes in `Content/` | Notes |
+| --- | --- | --- | --- |
+| Bodycam FPS Kit (GAME DEV PRO) | `cc66e2c7-0a79-4436-a204-b6cdf9614960` | `BodycamFPSKIT` | Complete project: Create Project in the launcher, then in **its** editor right-click the kit folder > Asset Actions > Migrate > `Victoria/Content` |
+| Downtown West (PurePolygons) | `0faf8b5d-7a5f-4fee-a297-7a8efaba8896` | `Downtown_West` | |
+| European Hornbeam (Megascans) | `c6f917b6-ffcb-4b86-9d9f-5274ba7f6a8e` | `EuropeanHornbeam` | Only Field_01-04 are used; extra variants can be pruned. Brings `MSPresets` |
+| Door Animation Pack (Misery Studio) | `cf8a5376-b12b-4c88-8887-0bf0b217b06f` | `Door_Animation_Pack` | |
+| M16A2 (AB3DX) | `651a472c-c867-4934-ad66-683bfa868472` | `m16A2` | |
+
+### Pinecrest Motel
+
+Exact variants and import settings are in [PinecrestMotel.md](PinecrestMotel.md).
+
+| Pack | Fab ID | Goes in `Content/` |
+| --- | --- | --- |
+| CRT TV (GLB, resize textures to 2K) | `a3df2461-0276-4fa6-9c8b-2f30663642db` | `Fab/CRT_TV` |
+| Table Lamp | `94c25831-bb30-444b-bc81-8f6fd94c369b` | `Tablelamp` |
+| Retro Office | `e88eb2af-802f-42a8-93fd-e1cae656aef4` | `Meshes`, `Textures`, `Materials`, `Maps` |
+| Old Furniture Pack (UE version) | `2e77512a-87a4-4992-8d80-02f0e8d07b7f` | `OldFurniturePack_01` |
+| Free Furniture Pack (UE version) | `baece383-bc75-4de8-971d-25110a169a36` | `FreeFurniturePack` |
+| Media Furniture (UE version) | `3dd93233-ff6f-48e7-9120-5d08b43bcb48` | `TableSet01` |
+| 9 Megascans surfaces (2K UE Mid glTF) | table in PinecrestMotel.md, "Surface scans" | `Fab/Megascans/Surfaces` |
+| Desk, chair, dresser (`ue_low` glTF) | links in PinecrestMotel.md, "Quixel furniture" | download only; step 6 imports them |
+
+### Magazines (needed by the rifles)
+
+Download as **glTF**: Black Forge AR15 Magazine Pack x10 (`d361e4c6`) and ChickenHatMan
+5.56x45mm Bullets (`38c6562e`). Step 6 builds `Content/Weapons/Magazines` from them.
+
+### Animation packs (only if you had installed them)
+
+Phoenyx Anim Pack 2 (`fc22be59`) and RIB Studio Prisoner MocapAnimPack (`41ce0073`).
+
+## 4. Put the edited vendor files back
+
+Installing and migrating overwrite the edited copies that came with the clone. With the editor
+closed, run from the repo root:
+
+```bash
+git status --short          # edited vendor files show as modified
+git restore Content/BodycamFPSKIT Content/Downtown_West
+git status --short          # those two folders should no longer be listed
+```
+
+This covers the kit tuning, weapon and inventory hooks, door animation reparent, outline
+material, door frame collision and Downtown West material edits described in `AGENTS.md`.
+You do not need to redo them by hand or run the weapon installers.
+
+After editing any other vendor file, save it to the repo with `git add -f <file>` and commit.
+Files already tracked this way show up in `git status` as normal.
+
+## 5. Build
+
+With the editor closed:
+
+```bash
+"D:/Games/UE_5.9/Engine/Build/BatchFiles/Build.bat" VictoriaEditor Win64 Development "<repo>/Victoria.uproject" -waitmutex
+```
+
+## 6. Regenerate derived assets
+
+Run these from PowerShell, in this order, before opening Pinecrest:
+
+```powershell
+$ue = "D:\Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
+$repo = (Get-Location).Path
+foreach ($s in "PinecrestHub","PinecrestScans","PinecrestFurniture","PinecrestLounge","PinecrestCorner") {
+  & $ue "$repo\Victoria.uproject" -run=pythonscript "-script=$repo\Tools\$s.py" -HubRestoreFab -unattended -nop4 -nullrhi -nosound
+  if ($LASTEXITCODE) { Write-Error "$s failed"; break }
+}
+```
+
+Then open the editor and, outside PIE, run `build_stanag()` from
+`Tools/BuildMagazineVisuals.py` (see [LR300.md](LR300.md)). It rebuilds the rifles, so
+check `git status` afterwards and keep only the changes you want.
+
+## 7. MetaHumans
+
+`Content/MetaHumans` is not on Fab. Copy it from your external backup. Without a backup,
+recreate Mara by following [Mara.md](Mara.md); the result may differ.
+
+## 8. Check
+
+Open `MainMenu`, `ElmStreet`, `Apartment` and `PinecrestMotel`. Look for missing meshes or
+materials and load errors in the Output Log. Do not save anything that looks broken.
+
+## Not required
+
+- EngineWire (editor MCP plugin): <https://github.com/ChiR24/Unreal_mcp>, version 0.6.1-beta-c.
+- Polygonflow Dash and its `Content/Polygonflow` assets. No references to them were found
+  in the other content.
+
+Source downloads for the Apartment cabinet, bedside jar and similar props are only needed to
+rebake them; see [ApartmentAssets.md](ApartmentAssets.md). The generated assets are in the repo.
