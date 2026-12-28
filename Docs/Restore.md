@@ -116,10 +116,38 @@ recreate Mara by following [Mara.md](Mara.md); the result may differ.
 Open `MainMenu`, `ElmStreet`, `Apartment` and `PinecrestMotel`. Look for missing meshes or
 materials and load errors in the Output Log. Do not save anything that looks broken.
 
+## MCP for development
+
+Development uses Unreal's built-in `ModelContextProtocol` plugin on port 8000. It and its
+toolsets are enabled by default in UE 5.9, but the server does not start by itself.
+
+1. Start it in one of these ways:
+   - Editor Preferences > Plugins > Model Context Protocol > turn on **Auto Start Server**
+   - Output Log console: `ModelContextProtocol.StartServer`
+   - Editor command line: `-ModelContextProtocolStartServer`
+2. The Output Log should say `Starting MCP server on port 8000 at URL path '/mcp'`.
+3. Point your AI client at it. The client config is not in git; for Devin, create
+   `.devin/mcp_config.local.json`:
+
+```json
+{
+  "mcpServers": {
+    "unreal-mcp": {
+      "url": "http://127.0.0.1:8000/mcp",
+      "transport": "http"
+    }
+  }
+}
+```
+
+The committed EngineWire plugin is a separate server (port 3000 by default). To use it,
+follow `Plugins/EngineWire/README.md`; it generates its own token under `Saved/MCP/`.
+
 ## Not required
 
-- Polygonflow Dash and its `Content/Polygonflow` assets. No references to them were found
-  in the other content.
+- Polygonflow Dash and its `Content/Polygonflow` assets. Only the `ElmStApartment` map uses
+  them (`DashSceneData`, `SM_1227988`, `SM_2813178`), and nothing else references that map.
+  Without them, expect load warnings there; do not save it. The other maps do not need them.
 
 Source downloads for the Apartment cabinet, bedside jar and similar props are only needed to
 rebake them; see [ApartmentAssets.md](ApartmentAssets.md). The generated assets are in the repo.
