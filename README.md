@@ -1,6 +1,6 @@
 # Victoria
 
-Tactical first-person shooter prototype built on Unreal Engine 5.9 (C++ and Blueprints).
+Immersive Sim with FPS Shooter elements, built on Unreal Engine 5.9 (C++ and Blueprints).
 
 ## Setting up on a new machine
 
