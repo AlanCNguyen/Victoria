@@ -103,7 +103,34 @@ foreach ($s in "PinecrestHub","PinecrestScans","PinecrestFurniture","PinecrestLo
 }
 ```
 
-Then open the editor and, outside PIE, run `build_stanag()` from
+After those scripts succeed, run this from PowerShell at the repo root:
+
+```powershell
+& powershell -NoProfile -ExecutionPolicy Bypass -File "$repo\Tools\PinecrestFrontSources.ps1"
+if ($LASTEXITCODE) { throw "PinecrestFrontSources failed" }
+```
+
+This generates the sign outlines and packed scan textures in `Saved/Front`.
+The front facade and grounds downloads from step 3 must already be in the
+Epic launcher's Fab library cache. The script also downloads the Lobster font
+if it is missing.
+
+Open Victoria in the editor, stop Play, and run this in the **Python** console:
+
+```python
+import runpy, unreal
+from pathlib import Path
+runpy.run_path(str(Path(unreal.Paths.project_dir()) / 'Tools/PinecrestFront.py'))['build']()
+```
+
+This loads Pinecrest Motel if necessary, imports the downloaded front and
+grounds assets, rebuilds the scanned fence runs, and saves the generated
+content and changed external actor packages. It also reapplies the front,
+parking lot and furnishing layout. Check the Output Log for errors before
+continuing. See [PinecrestMotel.md](PinecrestMotel.md) for download variants
+and paths. These restoration steps have not yet been tested on a clean clone.
+
+Then, outside PIE, run `build_stanag()` from
 `Tools/BuildMagazineVisuals.py` (see [LR300.md](LR300.md)). It rebuilds the rifles, so
 check `git status` afterwards and keep only the changes you want.
 
