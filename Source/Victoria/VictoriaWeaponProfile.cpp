@@ -147,7 +147,12 @@ namespace
 	bool Fits(const UAnimSequence* Clip, const USkeletalMeshComponent* Mesh)
 	{
 		const USkeletalMesh* Asset = Mesh ? Mesh->GetSkeletalMeshAsset() : nullptr;
-		return Clip && Asset && Asset->GetSkeleton() && Asset->GetSkeleton()->IsCompatibleForRuntime(Clip->GetSkeleton());
+		const USkeleton* Target = Asset ? Asset->GetSkeleton() : nullptr;
+		const USkeleton* Source = Clip ? Clip->GetSkeleton() : nullptr;
+		if (!Target || !Source) return false;
+		// The engine's IsCompatibleForRuntime is compiled into editor builds only.
+		return Target == Source || Target->GetCompatibleSkeletons().Contains(TSoftObjectPtr<USkeleton>(const_cast<USkeleton*>(Source)))
+			|| Source->GetCompatibleSkeletons().Contains(TSoftObjectPtr<USkeleton>(const_cast<USkeleton*>(Target)));
 	}
 }
 
