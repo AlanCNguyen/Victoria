@@ -46,7 +46,27 @@ The rules and pass criteria are in `Docs/MapStandards.md` and `Docs/EnvironmentG
    traversal, cap rejection and released gaps surviving later snapshots; do not
    hide geometry failures in a throughput average. Check the unchanged
    Pawn/Visibility contract and loaded-actor reset policy.
-6. Compile editor and game targets, validate saved kit/dependencies, inspect
+6. For bounded occupancy/tiled work, read the prototype contract in
+   `Docs/WeaponProfiles.md` before adding `VictoriaWallGrid` component tags. Keep
+   the legacy WallDamage map/counters intact. Generate the separate WallGrid
+   specimen with `Tools/BuildWallDamage.py -WallGridDemo`, after restoring the
+   original specimen; do not manually partition artist/vendor meshes into tiles.
+   Run native `Automation RunTests Victoria.WallGrid` and integrated
+   `Tools/CheckWallGrid.py -WallGridPIE` in a dedicated WallDamage editor. Verify
+   actual holes beyond 128, render/query agreement, boundary/reverse/oblique rays,
+   fixed cells/cache memory, repeated-air no-ops, immutable tile reuse, rejected
+   update/recovery and cross-tile ring release without healing or duplicate debris.
+   Instrument connectivity passes and retain the ring test when optimizing the
+   isolated-cut fast path. Profile remaining panel-wide assembly/upload costs;
+   cache bytes alone are not total RAM, and no lifetime hole counter means neither
+   infinite detail nor freedom from triangle/concurrency limits. Report unsupported
+   source/UV/material/angle cases and preserve conservative collision/cover.
+   Add `-WallGridMany` (WallGrid map) for the 16-wall benchmark; confirm from its
+   screenshot that all walls were in view before quoting frame times. After
+   changing generated geometry, inspect a damaged wall in the live feed: ray
+   tests cannot detect inverted triangles. Ink/outline masking is applied by
+   `Tools/MaskDamageOutlines.py`; see `Docs/CelFeed.md`.
+7. Compile editor and game targets, validate saved kit/dependencies, inspect
    through the active camera feed and run a cooked smoke check. Record timings
    including delayed updates, not only synchronous shot calls. Mark untested
    weapons/materials, streaming, saves and packaging explicitly unverified.

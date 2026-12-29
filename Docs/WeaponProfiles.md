@@ -207,7 +207,199 @@ Run `Tools/CheckWallDamage.py` on that map with `-WallDamagePIE` in a dedicated
 editor. The test ends its own session and logs `WALL DAMAGE TEST PASS` only on
 success. It does not establish acceptance for every weapon or a motel retrofit.
 
-**Incremental wall optimization, 2026-12-29.** Author: Devin; owner/reviewer
+### Bounded occupancy prototype, 2026-12-29
+
+Author: Devin; owner/reviewer: Alan Nguyen, review pending. This is an **opt-in
+prototype**, not a replacement for every wall. `VictoriaWallGrid` is a component
+tag on reviewed project-owned plaster sources. `/Game/Maps/WallGrid` is a separate
+copy of the specimen with facing and backing opted in independently; timber,
+studs and concrete retain the legacy implementation. `/Game/Maps/WallDamage`
+and all existing packages remain the legacy comparison. No Pinecrest retrofit.
+
+Preparation contract:
+- Existing prepared, unit-scale, thin rectangular plaster/drywall layers only:
+  one fitted box, 12 source triangles, box-corner vertices, one material slot,
+  thickness <= 5 cm, CPU-readable cooked LOD. Preserve vendor originals. Use the
+  existing world-aligned finish; source vertex UVs/colors are not transferred.
+  Generated face/side UVs use a common panel frame without per-tile resets.
+- Tag only reviewed eligible components, not room shells. Unsupported sources
+  retain the legacy path. After a grid is initialized, stopped rounds, side-face
+  strikes and impacts beyond 60 degrees from the facing normal leave ordinary
+  feedback, not a backend switch or false through-hole. Hard-cover overrides
+  remain solid. Settings/layout are latched until reset; there is no automatic
+  arbitrary-building wall-preparation tool.
+- Shared `DA_Ballistics.Wall` defaults: `GridCellSize=.25` cm,
+  `MaxGridCells=2097152`, `GridTileCells=64`; runtime also bounds dimensions to
+  8192 and tile count to 1024. A 260 x 260 cm facing uses 1040 x 1040 cells and
+  17 x 17 internal tiles (16 cm nominal). These are performance partitions,
+  not extra artist-authored layers. Existing modified-layer/concurrency/debris
+  limits and the 60,000-triangle result budget remain. `MaxCutsPerLayer=0`
+  disables damage; positive legacy region allowances do not cap occupancy.
+
+The authoritative field stores remaining material, not a lifetime cut list.
+Only cells wholly covered by the convex irregular puncture are cleared; sub-cell
+bridges can remain. Quantization is conservative and does not silently dilate
+holes or change resolution. Repeated air shots add no history, geometry or jobs.
+Workers rebuild dirty tile surface patches and reuse immutable unaffected tile
+caches. Patch edges match geometrically across tiles; patches are render surfaces,
+not a closed boolean mesh. Completed grid traversal, not patch topology, owns
+bullet clearance. The normal legacy solid-mesh path never consumes these patches.
+Global grid connectivity still handles overlapping/adjacent damage and releases
+small islands across tile boundaries. Isolated convex cuts with no prior empty
+cells in their expanded neighbourhood skip that pass. Final mesh assembly,
+validation, query-tree construction, copying and render upload remain panel-wide;
+this is not fully local CPU/GPU publication or damage LOD/streaming.
+
+Publication retains the previous visible/query pair on failure. Newer pending
+hits are preserved; released cells merge into pending occupancy so later updates
+cannot resurrect an island. Rejection retains pending occupancy for a bounded
+retry on a later material hit, not an automatic infinite retry loop. Actor-reset
+and source/generation guards discard stale jobs. The loaded-actor lifetime and
+conservative Pawn/Visibility/navigation contracts are unchanged. Geometry capacity
+can still reject an overly complex pattern: no fixed 128-hole history ceiling is
+not a promise of infinitely detailed geometry or unlimited memory.
+
+Rebuild after restoring the original specimen: run `Tools/BuildWallDamage.py`
+with `-WallGridDemo` through the same Python commandlet invocation used for
+`-BuildWallDamage`. It creates `/Game/Maps/WallGrid` without opting the legacy map
+in. Tuning alone uses `-WallDamageTuning`. No new vendor downloads/licenses/art.
+
+Verification entry points (dedicated processes; PIE scripts close their editor):
+- Native: `UnrealEditor-Cmd.exe <project> -unattended -nop4 -nullrhi
+  -ExecCmds="Automation RunTests Victoria.WallGrid"
+  -TestExit="Automation Test Queue Empty"`.
+- Integrated: `UnrealEditor.exe <project> /Game/Maps/WallDamage -WallGridPIE
+  -ExecCmds="t.IdleWhenNotForeground 0,Slate.bAllowThrottling 0,py <repo>/Tools/CheckWallGrid.py"`.
+  This test opts in only its transient PIE facing and uses intact steel backing.
+- Retain `CheckWallDamage.py -WallDamagePIE -WallPerf -WallIncremental` and the
+  separate Apartment ballistics/interaction suites; do not rewrite their legacy
+  assertions around occupancy counters. `GetOpeningCount/GetDamageRegionCount`
+  are legacy region metrics (zero for grid). `GetWorkStats` instead exposes
+  `GridCells`, `RemovedCells`, cumulative `BuiltTiles/ConnectivityPasses`, and
+  last committed `GridBytes`. GridBytes covers committed occupancy/tile caches,
+  not total actor RAM: pending bits, meshes, render/query data and worker scratch
+  must be profiled separately before deployment.
+
+**Acceptance: experimental / production pending.** Native kernel and initial PIE
+checks passed 192 openings, preserved bridges, reverse traversal, fixed occupancy,
+256 air repeats without new work, rejected-update recovery, cross-tile ring
+release/gravity/deduplication/expiry, independent hard backing and pending reset.
+Native checks independently ray-test render triangles for every hole and cover a
+fully removed facing. The active cel-feed capture `WallGridReview.png` was
+inspected: no visible internal tile seams; material scale and discrete punctures
+remain. Logs/captures under Saved are local evidence, not a durable review archive.
+
+Measured serial-hole checkpoints on the development machine (i9-14900KF,
+Windows 11, UE 5.9 Development, active cel feed). Placement matches the legacy
+128-shot fixture; generated rims/quantization differ, so this is an observational
+comparison, not a controlled hardware certification:
+
+| Backend / holes | Triangles | Worker total / max ms |
+| --- | ---: | ---: |
+| Legacy 16, rerun | 2,124 | 44.149 / 4.462 |
+| Occupancy 16 | 3,478 | 71.141 / 21.253 |
+| Legacy 64, rerun | 9,006 | 505.754 / 30.998 |
+| Occupancy 64 | 10,100 | 487.628 / 21.253 |
+| Legacy 128, rerun | 18,604 | 1,768.658 / 43.807 |
+| Occupancy 128 | 18,766 | 1,655.267 / 24.140 |
+| Occupancy 192 | 26,762 | 3,507.085 / 36.573 |
+
+At 192, committed grid/tile cache was 1,095,448 bytes and 578 tile builds
+cumulative (including 289 first-publication tiles); no booleans, conversions,
+failures or unnecessary connectivity passes on these isolated punctures. Editor
+frame average/max was 9.358/17.502 ms across 15.597 seconds including delayed
+updates. Initial grid setup is more expensive than the low-count legacy path;
+no blanket speedup is claimed. Logs: `WallGridPIEFinal.log`,
+`WallGridKernel.log`, `WallGridLegacy.log`. Later exact-corner grazing coverage
+was added and rechecked separately; these timing observations precede that guard.
+
+- **Passed:** native kernel, editor/game builds, integrated suite and saved-map
+  two-layer test (`WallGridLayers.log`, eight rifle paths through independent
+  facing/backing). `WallGridBuild.log` verifies the builder leaves legacy map
+  bytes unchanged. An initial save-map API error and accidental legacy tag edit
+  were corrected; the introduced tags were removed, not legacy assertions.
+- **Passed:** unchanged full legacy wall suite, 16/64/128 performance checks,
+  Apartment ballistics/hinges with DoorBurst, and interaction tests. Evidence:
+  `WallGridLegacy.log`, `WallGridBallistics.log`, `WallGridInteraction.log`.
+- **Passed:** saved `/Game/Env/WallDamage` environment validation on WallGrid:
+  eight assets, zero errors/reviews. Shared `DA_Ballistics` general validation:
+  one asset, zero errors/reviews. Separate surface audit: seven assigned,
+  zero review findings, no doors/loose props. Existing dependency art is unchanged.
+  Reports: `Saved/AssetValidation.json`, `Saved/SurfaceAudit.json` (overwritten
+  on the next run); conclusions are recorded here for the review.
+- **Passed:** Win64 Development cook/IoStore stage for WallGrid and WallDamage,
+  zero errors and 49 existing vendor-pose/virtual-texture warnings. Package:
+  `Builds/WallGridSmoke/Windows`. Repeat the RunUAT recipe below with
+  `-map=/Game/Maps/WallGrid+/Game/Maps/WallDamage`,
+  `WallGridCook/Windows` as cook output and `WallGridSmoke` as staging directory.
+  Launch its Victoria.exe with `/Game/Maps/WallGrid -windowed -ResX=1280 -ResY=720`.
+  Runtime changes after cooking require rebuilding the game and restaging the
+  latest binary; successful staging alone is not cooked destruction evidence.
+- **Passed:** final editor/game rebuild, native automation (including diagonal
+  exact-corner and reverse grazing), and integrated PIE recheck after the query
+  guard. The latest game binary was restaged with the already cooked assets.
+- **Passed:** fresh packaged PCD3D_SM6 startup, responsive Development window,
+  WallGrid loaded and entered InProgress with renderer initialization confirmed
+  in `WallGridPackaged.log`. No shots were fired for this startup check.
+- **Not run:** final packaged live fire (previously deferred); startup smoke does
+  not close this item. Remaining map checks: complete manual
+  route walk after the clone, target-hardware lighting/shadows/performance,
+  audio review, streaming and save/load. NPC-nav/roads/driving are N/A to this
+  isolated specimen; new vendor import/license/texture/rig checks are N/A because
+  existing art is reused without modification.
+Full weapon/load matrix, arbitrary geometry, large maps/concurrent grids, WP
+reload, saves, clean-clone restore, packaged live fire, target-hardware captures
+and close-range art-owner signoff remain not run. No production acceptance.
+
+#### Tile-local publication and ink mask, 2026-12-29 (supersedes the figures and seam finding above)
+
+- **Correction:** the first prototype wound every grid triangle backwards. Only
+  inward faces rendered, so the facing's back face z-fought with the stud as a
+  flickering vertical strip. The earlier "no visible internal tile seams" capture
+  review was wrong. Winding is fixed and native automation now requires front and
+  back faces to point out of the panel. `Builds/WallGridSmoke` has the defect.
+- Each tile is now its own render component; only changed tiles are uploaded, in
+  one game-thread task with the query swap. `GridTileCells` defaults to 256
+  (64 cm, 25 components per 260 cm layer). Connectivity is cached per tile and
+  joined across edges, so later passes relabel only changed tiles. Triangle
+  totals, the last published query and released gaps behave as before.
+- Damaged visuals (both backends) write custom stencil 6,
+  `EVictoriaStencilClass::DamagedSurface`. The cel shader inks nothing on them
+  and no crease beside them; the kit `M_Outline` ignores them; HUD detection
+  skips them. A damaged wall therefore also loses its silhouette ink. Intact
+  walls and other objects keep theirs. `Tools/MaskDamageOutlines.py` applies both
+  material edits (`-run=pythonscript -AllowCommandletRendering`, not `-nullrhi`).
+- Custom depth from a damaged wall can now hide kit outlines of tagged actors
+  behind it. Not separately tested with NPCs or vehicles.
+- **Passed:** editor/game builds, native automation, integrated and saved-layer
+  grid PIE, legacy wall suite, Apartment ballistics (DoorBurst) and door
+  interaction, asset validation (wall kit, tuning, cel material, kit outline with
+  `vendor`), Win64 cook/stage (0 errors, 49 warnings) and packaged startup.
+  Package: `Builds/WallTilesSmoke/Windows`.
+- Development-machine serial holes (occupancy 16/64/128/192): worker total
+  44/150/281/477 ms, max 19 ms, 22,596 triangles and 896 KB committed cache at
+  192. The previous prototype took 3,507 ms total at 192.
+- `CheckWallGrid.py -WallGridPIE -WallGridMany` (WallGrid map, nothing saved):
+  16 walls / 32 grid layers / 800 tile components, 384 shots, 105,344 triangles,
+  8.0 MB committed cache. Editor frame avg/p99/max: intact 8.35/9.02/13.46,
+  firing 8.45/11.39/14.25, damaged static 8.44/9.76/47.50 ms. Averages sit at an
+  apparent ~120 Hz ceiling, so they show no headroom or GPU cost. One ~47 ms hitch
+  appeared in the static window in two runs; cause not identified.
+- **Not run:** packaged live fire, close-range lighting review by the owner,
+  target hardware/GPU capture, streaming, saves, full weapon matrix. The reported
+  "flickering line on the concrete" was not reproduced on the solid concrete
+  sample; the fixed plaster strip is the likely source, pending owner confirmation.
+
+#### Bullet marks around holes, 2026-12-29
+
+The owner still saw a dark ring around hits: the bullet-mark decal, not camera
+ink. Layers with a penetrating cut now remove their marks; solid cover keeps
+them. **Passed:** editor/game builds, native automation, grid PIE (live fire,
+holed-layer removal, solid-cover retention), saved layers, legacy wall,
+ballistics and door suites, Win64 package. The dark crescent inside a hole is
+the shaded wall thickness and is unchanged. Packaged live fire not run.
+
+**Historical incremental wall optimization, 2026-12-29.** Author: Devin; owner/reviewer
 approval pending. Current demo:
 `Builds/WallIncrementalSmoke/Windows/Victoria.exe /Game/Maps/WallDamage`.
 Only project runtime code, tests, shared wall tuning and documentation change;

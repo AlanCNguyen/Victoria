@@ -21,6 +21,7 @@ namespace VictoriaDamageGeometry
 
 struct FVictoriaWallMeshQuery;
 struct FVictoriaWallFragment;
+struct FVictoriaWallGrid;
 
 struct FVictoriaWallOpening
 {
@@ -49,6 +50,20 @@ struct FVictoriaWallWorkStats
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Wall")
 	int32 ResultTriangles = 0;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Wall")
+	int32 GridCells = 0;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Wall")
+	int32 RemovedCells = 0;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Wall")
+	int32 BuiltTiles = 0;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Wall")
+	int32 ConnectivityPasses = 0;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Wall")
+	int32 LabeledTiles = 0;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Wall")
+	int32 PublishedTiles = 0;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Wall")
+	int64 GridBytes = 0;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Wall")
 	double WorkerMilliseconds = 0.;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Wall")
 	double MaxWorkerMilliseconds = 0.;
@@ -58,12 +73,16 @@ struct FVictoriaWallLayer
 {
 	TWeakObjectPtr<UStaticMesh> Source;
 	TWeakObjectPtr<UDynamicMeshComponent> Visual;
+	TArray<TWeakObjectPtr<UDynamicMeshComponent>> Tiles;
 	TArray<FVictoriaWallOpening> Requested, Openings;
 	TSharedPtr<FVictoriaWallMeshQuery, ESPMode::ThreadSafe> Query;
+	TSharedPtr<FVictoriaWallGrid, ESPMode::ThreadSafe> GridRequested;
 	TArray<FBox> ReleasedBounds;
 	FVictoriaWallWorkStats Stats;
 	FVector ReleaseNormal = FVector::ForwardVector;
 	bool bWorking = false, bDirty = false, bDetachIslands = false;
+	// A real hole replaces the bullet-mark decal, which reads as a dark ring around it.
+	bool bHoles = false;
 };
 
 UCLASS(ClassGroup=(Environment), meta=(BlueprintSpawnableComponent))
@@ -85,6 +104,10 @@ public:
 
 	UFUNCTION(BlueprintPure, Category="Wall")
 	UDynamicMeshComponent* GetDamageVisual(UStaticMeshComponent* Mesh) const;
+
+	// One component per grid tile; legacy layers have a single component.
+	UFUNCTION(BlueprintPure, Category="Wall")
+	TArray<UDynamicMeshComponent*> GetDamageVisuals(UStaticMeshComponent* Mesh) const;
 
 	UFUNCTION(BlueprintPure, Category="Wall")
 	bool HasPendingWork() const;

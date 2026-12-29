@@ -20,6 +20,7 @@ with a reason. Keep evidence with the review, not in a transient Saved folder.
 | Door burst test: frame times, through-holes, wood fragments, panel and single-hinge survival, hard-cover exceptions | |
 | Wall damage: small puncture clusters with preserved unhit bridges, overlapping/both-face/oblique openings, fully severed small facing islands falling under gravity without duplicate release, independent backing/studs, shallow hard-cover craters, exact shot behavior through punctures/released gaps, modest rim growth at capacity and fail-closed geometry limits, unchanged Pawn/Visibility collision, bounded burst work/debris expiry, streaming/reset and cooked behavior | |
 | Incremental wall updates: measured cut/retry/conversion counts and worker costs, actual geometry at raised capacity, old holes/released gaps preserved, rejected updates recover without partial publication, stale/reset work discarded | |
+| Occupancy/tiled walls: declared source/UV/resolution and fallback contract, bounded cells/cache/scratch/output budgets, actual openings beyond legacy region capacity, repeated-air no-op, seam/oblique/reverse/grazing queries, cross-tile bridges/islands, immutable publication/rejection/reset, measured local work versus panel-wide costs, unsupported cases and packaged/streaming status | |
 | Mass, friction, restitution, rest, impact, fracture and cleanup | |
 | Footsteps, operation, impacts, break audio or intentional silence | |
 | Feature-specific rig, animation, input, damage and packaged smoke test | |

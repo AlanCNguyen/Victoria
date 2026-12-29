@@ -511,7 +511,8 @@ void AVictoriaHUD::DrawDetectionBoxes(float Scale)
 			}
 			for (UPrimitiveComponent* Primitive : TInlineComponentArray<UPrimitiveComponent*>(*It))
 			{
-				if (Primitive->bRenderCustomDepth && Primitive->CustomDepthStencilValue != 0)
+				if (Primitive->bRenderCustomDepth && Primitive->CustomDepthStencilValue != 0 &&
+					Primitive->CustomDepthStencilValue != static_cast<int32>(EVictoriaStencilClass::DamagedSurface))
 				{
 					TaggedActors.Add({*It, Primitive->CustomDepthStencilValue});
 					break;

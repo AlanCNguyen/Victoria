@@ -1,4 +1,5 @@
 #include "VictoriaWallDamage.h"
+#include "VictoriaWallGrid.h"
 
 #include "Async/Async.h"
 #include "Components/DynamicMeshComponent.h"
@@ -24,21 +25,18 @@
 #include "StaticMeshLODResourcesToDynamicMesh.h"
 #include "StaticMeshResources.h"
 #include "TimerManager.h"
+#include "VictoriaCameraFeedSettings.h"
 #include "VictoriaSurfaces.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogVictoriaWallDamage, Log, All);
-
-struct FVictoriaWallFragment
-{
-	UE::Geometry::FDynamicMesh3 Mesh;
-	FBox Bounds = FBox(ForceInit);
-};
 
 struct FVictoriaWallMeshQuery
 {
 	UE::Geometry::FDynamicMesh3 Mesh;
 	TArray<FVictoriaWallFragment> Fragments;
+	TArray<FVictoriaWallTileMesh> Tiles;
 	TArray<FVictoriaWallOpening> Openings, Cuts, DetachedOpenings;
+	TSharedPtr<FVictoriaWallGrid, ESPMode::ThreadSafe> Grid;
 	UE::Geometry::FDynamicMeshAABBTree3 Tree;
 
 	explicit FVictoriaWallMeshQuery(UE::Geometry::FDynamicMesh3&& InMesh)
@@ -47,6 +45,13 @@ struct FVictoriaWallMeshQuery
 
 namespace
 {
+	// Damaged walls opt out of camera ink and outlines; see Tools/MaskDamageOutlines.py.
+	void MaskInk(UDynamicMeshComponent* Visual)
+	{
+		Visual->SetCustomDepthStencilValue(static_cast<int32>(EVictoriaStencilClass::DamagedSurface));
+		Visual->SetRenderCustomDepth(true);
+	}
+
 	constexpr int32 WallBoreSides = 16;
 	constexpr double WallRimMax = 1.16;
 
@@ -205,8 +210,19 @@ int32 UVictoriaWallDamage::GetDamageRegionCount(UStaticMeshComponent* Mesh) cons
 
 UDynamicMeshComponent* UVictoriaWallDamage::GetDamageVisual(UStaticMeshComponent* Mesh) const
 {
+	const auto Found = GetDamageVisuals(Mesh);
+	return Found.IsEmpty() ? nullptr : Found[0];
+}
+
+TArray<UDynamicMeshComponent*> UVictoriaWallDamage::GetDamageVisuals(UStaticMeshComponent* Mesh) const
+{
+	TArray<UDynamicMeshComponent*> Result;
 	const auto* Layer = Layers.Find(Mesh);
-	return Layer ? Layer->Visual.Get() : nullptr;
+	if (!Layer) return Result;
+	if (auto* Visual = Layer->Visual.Get()) Result.Add(Visual);
+	for (const auto& Item : Layer->Tiles)
+		if (auto* Visual = Item.Get()) Result.Add(Visual);
+	return Result;
 }
 
 FVictoriaWallWorkStats UVictoriaWallDamage::GetWorkStats(UStaticMeshComponent* Mesh) const
@@ -231,6 +247,13 @@ bool UVictoriaWallDamage::TraceOpening(UStaticMeshComponent* Mesh, FVector Point
 	const auto& Transform = Mesh->GetComponentTransform();
 	const FVector P = Transform.InverseTransformPosition(Point);
 	const FVector D = Transform.InverseTransformVector(Direction).GetSafeNormal();
+	if (Layer->Query->Grid)
+	{
+		FVector LocalExit;
+		if (!Layer->Query->Grid->Trace(P, D, Transform.InverseTransformPosition(End), LocalExit)) return false;
+		Exit = Transform.TransformPosition(LocalExit);
+		return true;
+	}
 	for (const auto& Opening : Layer->Openings)
 	{
 		FVector LocalExit;
@@ -312,6 +335,32 @@ void UVictoriaWallDamage::Strike(UStaticMeshComponent* Mesh, FVector Point, FVec
 		Region.Entry = P;
 		Region.Exit = P + Inward * FMath::Min(.2, MaxDepth);
 	}
+	if (!Layer->GridRequested && !Layer->Query && Layer->Requested.IsEmpty() &&
+		Mesh->ComponentHasTag("VictoriaWallGrid") && bThrough && !bTimber && Thickness <= 5.)
+	{
+		const auto& LOD = Mesh->GetStaticMesh()->GetRenderData()->LODResources[Mesh->GetStaticMesh()->GetRenderData()->CurrentFirstLODIdx];
+		bool bBox = LOD.IndexBuffer.GetNumIndices() == 36 && Mesh->GetNumMaterials() == 1;
+		for (uint32 I = 0; I < LOD.VertexBuffers.PositionVertexBuffer.GetNumVertices() && bBox; ++I)
+		{
+			const FVector Vertex = Box.GetTransform().InverseTransformPosition(FVector(LOD.VertexBuffers.PositionVertexBuffer.VertexPosition(I)));
+			bBox = (Vertex.GetAbs() - Size * .5).GetAbs().GetMax() < .001;
+		}
+		auto Grid = MakeShared<FVictoriaWallGrid, ESPMode::ThreadSafe>();
+		if (bBox && Grid->Initialize(Box.GetTransform(), Size, Settings.GridCellSize,
+			FMath::Clamp(Settings.MaxGridCells, 1024, 2097152), Settings.GridTileCells)) Layer->GridRequested = Grid;
+	}
+	if (Layer->GridRequested)
+	{
+		if (!bThrough || Thin != Layer->GridRequested->Thin ||
+			FMath::Abs(Transform.InverseTransformVector(Direction).GetSafeNormal().Dot(Normal)) < .5 ||
+			(!Layer->GridRequested->Carve(Region.Entry, Region.Radius) && Layer->GridRequested->Dirty.CountSetBits() == 0)) return;
+		Layer->bHoles = true;
+		Layer->bDirty = true;
+		if (!GetWorld()->GetTimerManager().IsTimerActive(WorkTimer))
+			GetWorld()->GetTimerManager().SetTimer(WorkTimer, this, &ThisClass::ProcessCuts,
+				FMath::Clamp(Settings.UpdateSeconds, .02f, .5f), false);
+		return;
+	}
 	const FVector Axis = (Region.Exit - Region.Entry).GetSafeNormal();
 	int32 Nearest = INDEX_NONE;
 	double Distance = TNumericLimits<double>::Max();
@@ -345,6 +394,7 @@ void UVictoriaWallDamage::Strike(UStaticMeshComponent* Mesh, FVector Point, FVec
 	else if (Layer->Requested.Num() >= FMath::Clamp(Settings.MaxCutsPerLayer, 0, 128)) return;
 	Layer->Requested.Add(Region);
 	Layer->bDirty = true;
+	Layer->bHoles |= Region.bThrough;
 	if (!GetWorld()->GetTimerManager().IsTimerActive(WorkTimer))
 		GetWorld()->GetTimerManager().SetTimer(WorkTimer, this, &ThisClass::ProcessCuts,
 			FMath::Clamp(Settings.UpdateSeconds, .02f, .5f), false);
@@ -368,8 +418,15 @@ void UVictoriaWallDamage::CleanupImpacts()
 	GetOwner()->GetComponents(Attached);
 	for (auto* Mark : Attached)
 	{
-		if (!IsValid(Mark) || Marks.Contains(Mark) || !Mark->bAllowAnyoneToDestroyMe ||
-			Mark->GetDecalMaterial() != Surfaces->ImpactDecal) continue;
+		if (!IsValid(Mark) || !Mark->bAllowAnyoneToDestroyMe || Mark->GetDecalMaterial() != Surfaces->ImpactDecal) continue;
+		const auto* Layer = Layers.Find(Cast<UStaticMeshComponent>(Mark->GetAttachParent()));
+		if (Layer && Layer->bHoles)
+		{
+			Marks.Remove(Mark);
+			Mark->DestroyComponent();
+			continue;
+		}
+		if (Marks.Contains(Mark)) continue;
 		Mark->ComponentTags.AddUnique("VictoriaWallImpact");
 		const bool bDuplicate = Marks.ContainsByPredicate([Mark](const auto& Old)
 		{
@@ -401,11 +458,14 @@ void UVictoriaWallDamage::ProcessCuts()
 	{
 		auto* Source = It.Key().Get();
 		if (Source && Source->GetStaticMesh() == It.Value().Source.Get()) continue;
-		if (auto* Visual = It.Value().Visual.Get())
-		{
-			Visuals.Remove(Visual);
-			Visual->DestroyComponent();
-		}
+		TArray<TWeakObjectPtr<UDynamicMeshComponent>> Old = It.Value().Tiles;
+		Old.Add(It.Value().Visual);
+		for (const auto& Slot : Old)
+			if (auto* Visual = Slot.Get())
+			{
+				Visuals.Remove(Visual);
+				Visual->DestroyComponent();
+			}
 		if (Source)
 		{
 			Source->SetVisibility(true);
@@ -438,55 +498,90 @@ void UVictoriaWallDamage::ProcessCuts()
 		const FTransform Frame = Box.GetTransform();
 		const FVector Size(Box.X, Box.Y, Box.Z);
 		const double IslandExtent = Layer.bDetachIslands ? FMath::Clamp(double(Surfaces->GetSettings().Wall.MaxDetachedExtent), 0., 15.) : 0.;
+		TSharedPtr<FVictoriaWallGrid, ESPMode::ThreadSafe> Grid;
+		if (Layer.GridRequested)
+		{
+			Grid = MakeShared<FVictoriaWallGrid, ESPMode::ThreadSafe>(*Layer.GridRequested);
+			Layer.GridRequested->Dirty.Init(false, Grid->Dirty.Num());
+			Layer.GridRequested->bCheckConnectivity = false;
+		}
 		AsyncTask(ENamedThreads::AnyBackgroundThreadNormalTask,
 			[Weak = TWeakObjectPtr<UVictoriaWallDamage>(this), Source = Pair.Key,
 			 World = TWeakObjectPtr<UVictoriaSurfaces>(Surfaces), Epoch = Generation,
-			 Asset = Layer.Source, LOD, TriangleLimit, Frame, Size, IslandExtent, Previous = Layer.Query, Regions = Layer.Requested]() mutable
+			 Asset = Layer.Source, LOD, TriangleLimit, Frame, Size, IslandExtent, Previous = Layer.Query, Regions = Layer.Requested, Grid]() mutable
 		{
 			const double Started = FPlatformTime::Seconds();
 			FVictoriaWallWorkStats Stats;
 			Stats.Jobs = 1;
 			FDynamicMesh3 Panel;
 			bool bSuccess = true;
-			if (Previous) Panel = Previous->Mesh;
-			else
+			int32 Triangles = 0;
+			TSharedPtr<FVictoriaWallMeshQuery, ESPMode::ThreadSafe> Query;
+			if (Grid)
 			{
-				Stats.SourceConversions = 1;
-				bSuccess = FStaticMeshLODResourcesToDynamicMesh::Convert(LOD.GetReference(), {}, Panel);
-				if (bSuccess && !Panel.IsClosed())
+				TArray<FVictoriaWallFragment> Fragments;
+				TArray<FVictoriaWallTileMesh> Tiles;
+				Stats.ConnectivityPasses = Grid->bCheckConnectivity ? 1 : 0;
+				bSuccess = Grid->Build(Previous ? Previous->Grid.Get() : nullptr, TriangleLimit, IslandExtent,
+					Tiles, Fragments, Stats.BuiltTiles);
+				Stats.LabeledTiles = Grid->LabeledTiles;
+				if (bSuccess)
 				{
-					FMergeCoincidentMeshEdges Weld(&Panel);
-					Weld.OnlyUniquePairs = true;
-					bSuccess = Weld.Apply() && Panel.IsClosed();
+					Triangles = Grid->Triangles;
+					Query = MakeShared<FVictoriaWallMeshQuery, ESPMode::ThreadSafe>(MoveTemp(Panel));
+					Query->Grid = Grid;
+					Query->Tiles = MoveTemp(Tiles);
+					Query->Fragments = MoveTemp(Fragments);
+					Stats.GridCells = Grid->Solid.Num();
+					Stats.RemovedCells = Grid->RemovedCells();
+					Stats.GridBytes = Grid->AllocatedBytes();
 				}
 			}
-			for (const auto& Region : Regions)
+			else
 			{
-				if (!bSuccess) break;
-				if (Previous && Previous->Cuts.ContainsByPredicate([&Region](const auto& Old)
-					{ return Old.Entry.Equals(Region.Entry, 1.e-6) && Old.Exit.Equals(Region.Exit, 1.e-6) &&
-						Old.bThrough == Region.bThrough && FMath::IsNearlyEqual(Old.Radius, Region.Radius, 1.e-6) &&
-						FMath::IsNearlyEqual(Old.Stretch, Region.Stretch, 1.e-6); })) continue;
-				bSuccess = ErodeRegion(Panel, Region, Stats) && Panel.TriangleCount() <= TriangleLimit;
-			}
-			TArray<FVictoriaWallFragment> Fragments;
-			TArray<FVictoriaWallOpening> Openings = Regions;
-			if (Previous) Openings.Append(Previous->DetachedOpenings);
-			if (bSuccess) bSuccess = ReleaseIslands(Panel, Frame, Size, IslandExtent, Fragments, Openings) &&
-				Openings.Num() - Regions.Num() <= 128;
-			TSharedPtr<FVictoriaWallMeshQuery, ESPMode::ThreadSafe> Query;
-			if (bSuccess)
-			{
-				Query = MakeShared<FVictoriaWallMeshQuery, ESPMode::ThreadSafe>(MoveTemp(Panel));
-				Query->Fragments = MoveTemp(Fragments);
-				Query->DetachedOpenings.Append(Openings.GetData() + Regions.Num(), Openings.Num() - Regions.Num());
-				Query->Cuts = MoveTemp(Regions);
-				Query->Openings = MoveTemp(Openings);
+				if (Previous) Panel = Previous->Mesh;
+				else
+				{
+					Stats.SourceConversions = 1;
+					bSuccess = FStaticMeshLODResourcesToDynamicMesh::Convert(LOD.GetReference(), {}, Panel);
+					if (bSuccess && !Panel.IsClosed())
+					{
+						FMergeCoincidentMeshEdges Weld(&Panel);
+						Weld.OnlyUniquePairs = true;
+						bSuccess = Weld.Apply() && Panel.IsClosed();
+					}
+				}
+				for (const auto& Region : Regions)
+				{
+					if (!bSuccess) break;
+					if (Previous && Previous->Cuts.ContainsByPredicate([&Region](const auto& Old)
+						{ return Old.Entry.Equals(Region.Entry, 1.e-6) && Old.Exit.Equals(Region.Exit, 1.e-6) &&
+							Old.bThrough == Region.bThrough && FMath::IsNearlyEqual(Old.Radius, Region.Radius, 1.e-6) &&
+							FMath::IsNearlyEqual(Old.Stretch, Region.Stretch, 1.e-6); })) continue;
+					bSuccess = ErodeRegion(Panel, Region, Stats) && Panel.TriangleCount() <= TriangleLimit;
+				}
+				TArray<FVictoriaWallFragment> Fragments;
+				TArray<FVictoriaWallOpening> Openings = Regions;
+				if (Previous) Openings.Append(Previous->DetachedOpenings);
+				if (bSuccess) bSuccess = ReleaseIslands(Panel, Frame, Size, IslandExtent, Fragments, Openings) &&
+					Openings.Num() - Regions.Num() <= 128;
+				if (bSuccess)
+				{
+					Query = MakeShared<FVictoriaWallMeshQuery, ESPMode::ThreadSafe>(MoveTemp(Panel));
+					Query->Fragments = MoveTemp(Fragments);
+					Query->DetachedOpenings.Append(Openings.GetData() + Regions.Num(), Openings.Num() - Regions.Num());
+					Query->Cuts = MoveTemp(Regions);
+					Query->Openings = MoveTemp(Openings);
+				}
 			}
 			TSharedPtr<FDynamicMesh3, ESPMode::ThreadSafe> RenderMesh;
-			if (Query) RenderMesh = MakeShared<FDynamicMesh3, ESPMode::ThreadSafe>(Query->Mesh);
+			if (Query && !Grid)
+			{
+				RenderMesh = MakeShared<FDynamicMesh3, ESPMode::ThreadSafe>(Query->Mesh);
+				Triangles = Query->Mesh.TriangleCount();
+			}
 			Stats.FailedJobs = bSuccess ? 0 : 1;
-			Stats.ResultTriangles = Query ? Query->Mesh.TriangleCount() : 0;
+			Stats.ResultTriangles = Triangles;
 			Stats.WorkerMilliseconds = (FPlatformTime::Seconds() - Started) * 1000.;
 			AsyncTask(ENamedThreads::GameThread,
 				[Weak, Source, World, Epoch, Asset, Query, RenderMesh, Stats]() mutable
@@ -507,17 +602,46 @@ void UVictoriaWallDamage::ProcessCuts()
 				Layer->Stats.RetriedOperations += Stats.RetriedOperations;
 				Layer->Stats.SourceConversions += Stats.SourceConversions;
 				Layer->Stats.FailedJobs += Stats.FailedJobs;
+				Layer->Stats.BuiltTiles += Stats.BuiltTiles;
+				Layer->Stats.ConnectivityPasses += Stats.ConnectivityPasses;
+				Layer->Stats.LabeledTiles += Stats.LabeledTiles;
+				if (!Query && Layer->GridRequested)
+				{
+					Layer->GridRequested->Dirty.Init(true, Layer->GridRequested->Dirty.Num());
+					Layer->GridRequested->bCheckConnectivity = true;
+				}
 				Layer->Stats.WorkerMilliseconds += Stats.WorkerMilliseconds;
 				Layer->Stats.MaxWorkerMilliseconds = FMath::Max(Layer->Stats.MaxWorkerMilliseconds, Stats.WorkerMilliseconds);
 				if (Source->GetStaticMesh() == Asset.Get() && Query)
 				{
-					TObjectPtr<UDynamicMeshComponent> Visual = Layer->Visual.Get();
-					const bool bNew = !Visual;
-					VictoriaDamageGeometry::ShowCuts(Source.Get(), Visual, MoveTemp(*RenderMesh));
-					if (bNew) Damage->Visuals.Add(Visual);
-					Layer->Visual = Visual;
+					auto Show = [&](TWeakObjectPtr<UDynamicMeshComponent>& Slot, FDynamicMesh3&& Mesh)
+					{
+						TObjectPtr<UDynamicMeshComponent> Visual = Slot.Get();
+						const bool bNew = !Visual;
+						VictoriaDamageGeometry::ShowCuts(Source.Get(), Visual, MoveTemp(Mesh));
+						if (bNew)
+						{
+							MaskInk(Visual);
+							Damage->Visuals.Add(Visual);
+						}
+						Slot = Visual;
+					};
+					// Changed tiles and the query are swapped within this one game-thread task.
+					if (Query->Grid)
+					{
+						Layer->Tiles.SetNum(Query->Grid->Tiles.Num());
+						for (auto& Item : Query->Tiles) Show(Layer->Tiles[Item.Tile], MoveTemp(Item.Mesh));
+						Layer->Stats.PublishedTiles += Query->Tiles.Num();
+						Query->Tiles.Empty();
+					}
+					else Show(Layer->Visual, MoveTemp(*RenderMesh));
 					Layer->Query = Query;
 					Layer->Stats.ResultTriangles = Stats.ResultTriangles;
+					Layer->Stats.GridCells = Stats.GridCells;
+					Layer->Stats.RemovedCells = Stats.RemovedCells;
+					Layer->Stats.GridBytes = Stats.GridBytes;
+					if (Query->Grid && Layer->GridRequested)
+						for (int32 I : Query->Grid->ReleasedCells) Layer->GridRequested->Solid[I] = false;
 					Layer->Openings = Query->Openings;
 					const int32 Limit = World.IsValid() ? FMath::Clamp(World->GetSettings().Wall.MaxDetachedPiecesPerLayer, 0, 64) : 0;
 					for (const auto& Fragment : Query->Fragments)
@@ -528,7 +652,7 @@ void UVictoriaWallDamage::ProcessCuts()
 						Damage->DropIsland(Source.Get(), Fragment, Layer->ReleaseNormal);
 					}
 					UE_LOG(LogVictoriaWallDamage, Verbose, TEXT("Updated %s: %d damage regions, %d triangles"),
-						*Source->GetName(), Layer->Openings.Num(), Query->Mesh.TriangleCount());
+						*Source->GetName(), Layer->Openings.Num(), Stats.ResultTriangles);
 				}
 				else if (!Query)
 					UE_LOG(LogVictoriaWallDamage, Warning, TEXT("Retaining previous geometry/cover for %s: erosion failed or exceeded triangle budget"),

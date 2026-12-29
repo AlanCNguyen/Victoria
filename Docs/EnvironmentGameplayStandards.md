@@ -138,6 +138,35 @@ sound, simulated body or opening in the geometry.
   clearance history. Instrument actual cut/retry/conversion counts, worker time,
   failures and output triangles before raising capacity; validate removed material
   at the higher limit, not only queued requests or a faster synchronous shot call.
+- A fixed-resolution occupancy backend may replace per-shot region history on
+  explicitly prepared layers. Declare supported shapes/materials, resolution,
+  minimum features, source/UV contract and fallback before opting in. Bound cells,
+  tile/cache count, temporary memory, output geometry and worker concurrency; no
+  promise of literally infinite geometry or unrestricted imported-wall support.
+  Store remaining material, not lifetime shot records. Repeated empty hits must
+  not grow storage or rebuild unrelated tiles. Remove a cell conservatively only
+  when the represented cut covers it; never silently dilate damage, heal holes or
+  change resolution to obtain a pass. Quantization may retain sub-cell material.
+- Occupancy tile seams are implementation details, not supports or new cover.
+  Determine facing connectivity across all tile boundaries before releasing small
+  islands. Publish one consistent completed occupancy/render/query state, retain
+  the previous state after rejection, and keep newly detached gaps after future
+  updates and fragment expiry. Grazing, boundary and reverse queries must be
+  conservative. Render-only surface patches need not be boolean-ready solids;
+  validate their geometry separately and never feed them into legacy solid-mesh
+  boolean/connectivity code. Report whole-panel assembly/upload/connectivity costs
+  as well as dirty-tile work. Prove behaviour beyond the old region ceiling with
+  actual visible openings, bounded memory and checks of untouched bridges.
+- Publish only changed tiles, atomically with the matching query. Generated
+  geometry must have outward-facing front and back surfaces; test winding, not
+  just ray hits, which pass on inverted faces.
+- Bullet-mark decals are removed from a wall layer once it takes a penetrating
+  cut, including neighbouring decals attached to that layer; the hole is the
+  feedback. Layers with no through-cut (solid cover, craters) keep their marks.
+- Damaged wall visuals carry custom stencil 6 and receive no camera ink or kit
+  outline. Do not reuse that value for detection, and check intact walls and
+  foreground objects keep their lines. Inspect damaged walls through the live
+  feed with framing and backing present to catch z-fighting.
 - Small facing islands fully separated by actual cuts must not float. Use mesh
   connectivity, not damage-region bounds, to distinguish detached material from
   a still-connected bridge. Shed only bounded thin soft-facing pieces; preserve

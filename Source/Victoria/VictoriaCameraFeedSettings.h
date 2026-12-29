@@ -16,6 +16,8 @@ enum class EVictoriaStencilClass : uint8
 	Civilian = 3,
 	Enemy = 4,
 	Interactable = 5,
+	// Not a detection class: damaged walls, excluded from boxes, ink and outlines.
+	DamagedSurface = 6,
 };
 
 /**

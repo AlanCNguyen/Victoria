@@ -174,6 +174,18 @@ mesh folder if missing. It does not retrofit Pinecrest's composite room shells.
 Check `WALL DAMAGE BUILD PASS`; runtime verification is separately required via
 `Tools/CheckWallDamage.py -WallDamagePIE` in a dedicated editor on that map.
 
+For the separate opt-in occupancy prototype, use the same commandlet invocation
+with `-WallGridDemo` instead of `-BuildWallDamage`, after the original specimen
+exists. Require `WALL GRID DEMO PASS`. This writes `/Game/Maps/WallGrid`, tagging
+its prepared plaster facing/backing independently, and leaves WallDamage as the
+legacy comparison. It also restores shared grid resolution/cell/tile defaults.
+No additional vendor content is needed. After a kit reinstall, restore the stencil-1 outline edit (`Docs/CameraFeed.md`), then run `Tools/MaskDamageOutlines.py` with `-AllowCommandletRendering`. Run native `Victoria.WallGrid` automation
+and `Tools/CheckWallGrid.py -WallGridPIE` separately; the latter uses a transient
+facing in WallDamage and closes its dedicated editor. Prototype support,
+restrictions, query/collision contracts and package commands are in
+`Docs/WeaponProfiles.md`. A restored map is not evidence of cooked live-fire or
+clean-clone acceptance, which remain separate checks.
+
 Then, outside PIE, run `build_stanag()` from
 `Tools/BuildMagazineVisuals.py` (see [LR300.md](LR300.md)). It rebuilds the rifles, so
 check `git status` afterwards and keep only the changes you want.

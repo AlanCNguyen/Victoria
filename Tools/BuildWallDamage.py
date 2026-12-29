@@ -77,7 +77,7 @@ def tuning():
         for key, value in zip(('influence_radius', 'max_radius', 'growth_area', 'max_depth', 'radius_scale'), values):
             profile.set_editor_property(key, value)
         wall.set_editor_property(name, profile)
-    for key, value in [('max_cuts_per_layer', 128), ('max_detached_pieces_per_layer', 32), ('max_detached_extent', 12), ('detached_seconds', 2.5)]:
+    for key, value in [('max_cuts_per_layer', 128), ('grid_cell_size', .25), ('max_grid_cells', 2097152), ('grid_tile_cells', 256), ('max_detached_pieces_per_layer', 32), ('max_detached_extent', 12), ('detached_seconds', 2.5)]:
         wall.set_editor_property(key, value)
     settings.set_editor_property('wall', wall)
     assert lib.save_loaded_asset(settings, False)
@@ -138,7 +138,30 @@ def build():
     u.log('WALL DAMAGE BUILD PASS: layered drywall/stud, timber and painted concrete samples')
 
 
-if '-BuildWallDamage' in u.SystemLibrary.get_command_line():
+def grid_demo():
+    assert not u.get_editor_subsystem(u.UnrealEditorSubsystem).get_game_world(), 'Stop PIE first'
+    source = Path(u.Paths.project_content_dir()) / 'Maps/WallDamage.umap'
+    original = source.read_bytes()
+    tuning()
+    assert levels.load_level(LEVEL)
+    assert u.EditorLoadingAndSavingUtils.save_map(u.get_editor_subsystem(u.UnrealEditorSubsystem).get_editor_world(), '/Game/Maps/WallGrid')
+    assert levels.load_level('/Game/Maps/WallGrid')
+    wall = next(a for a in actors.get_all_level_actors() if a.actor_has_tag('WallDamageSample'))
+    for component in (wall.static_mesh_component, wall.backing):
+        component.modify()
+        tags = list(component.get_editor_property('component_tags'))
+        if 'VictoriaWallGrid' not in [str(t) for t in tags]:
+            tags.append('VictoriaWallGrid')
+        component.set_editor_property('component_tags', tags)
+    wall.modify()
+    assert levels.save_current_level()
+    assert source.read_bytes() == original, 'WallGrid preparation modified the legacy map'
+    u.log('WALL GRID DEMO PASS: separate opt-in WallGrid map; WallDamage remains unchanged')
+
+
+if '-WallGridDemo' in u.SystemLibrary.get_command_line():
+    grid_demo()
+elif '-BuildWallDamage' in u.SystemLibrary.get_command_line():
     build()
 elif '-WallDamageTuning' in u.SystemLibrary.get_command_line():
     tuning()

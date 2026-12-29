@@ -231,6 +231,7 @@ Stencil value	Class
 3	Pedestrian / civilian
 4	Enemy
 5	Interactable / objective
+6	Damaged wall surface (no detection box, camera ink or kit outline)
 
     Every detectable actor has the correct stencil value and class tag. (auto)
     Detectable actors have accurate bounds, with no oversized bounds from attached effects or hidden components.
@@ -293,6 +294,10 @@ Changing this document
     Record each change below.
 
 Change log
+
+    Bounded occupancy prototype (2026-12-29): Environment Gameplay Standards now requires explicit source/resolution/fallback contracts, fixed resource budgets, cross-tile connectivity, conservative completed-state queries and beyond-cap verification. Runtime partitions need not be authored by artists. This does not approve arbitrary-room conversion or production performance.
+
+    Stencil 6 (2026-12-29): damaged wall surfaces are excluded from camera ink, kit outlines and detection boxes, at the owner's request to remove post-impact outlines.
 
     Localized wall damage (2026-12-29): added small-arms-only scope and cross-reference for layer, collision/query, runtime-budget, reset and acceptance requirements. Structural collapse and automatic traversable breaches are excluded.
 

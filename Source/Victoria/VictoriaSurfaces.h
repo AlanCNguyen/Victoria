@@ -65,6 +65,15 @@ struct FVictoriaWallSettings
 	UPROPERTY(EditAnywhere, Category="Wall", meta=(ClampMin="0", ClampMax="128"))
 	int32 MaxCutsPerLayer = 128;
 
+	UPROPERTY(EditAnywhere, Category="Wall|Grid", meta=(ClampMin="0.1", ClampMax="1"))
+	float GridCellSize = .25f;
+
+	UPROPERTY(EditAnywhere, Category="Wall|Grid", meta=(ClampMin="1024", ClampMax="2097152"))
+	int32 MaxGridCells = 2097152;
+
+	UPROPERTY(EditAnywhere, Category="Wall|Grid", meta=(ClampMin="16", ClampMax="256"))
+	int32 GridTileCells = 256;
+
 	UPROPERTY(EditAnywhere, Category="Wall", meta=(ClampMin="0", ClampMax="128"))
 	int32 MaxModifiedLayers = 32;
 

@@ -26,6 +26,9 @@ also affects painted surfaces and textures. Beyond 1-2 km, the shader
 fades to a continuous sky gradient with stronger highlight compression.
 This depth mask also affects geometry that far away.
 
+Damaged walls (custom stencil 6) are excluded from ink. Apply that shader input
+and the matching kit outline mask with `Tools/MaskDamageOutlines.py`.
+
 `CelFeed.hlsl` is a readable copy of the Custom node in `M_CameraFeed_Cel`,
 not a runtime include. When editing it, update the node's Code and apply
 and save the material. Keep the Scene Color Before DOF location, default

@@ -84,6 +84,14 @@ fallback detail/triangle budget and verify the damaged material slots. Update
 the generator as well as saved assets. Invoke `map-work` and follow its wall
 checks; successful import/Nanite validation does not prove runtime cuts work.
 
+Runtime occupancy tiles are separate from physical wall layers and the artist's
+modeling layout. Follow the backend contract in `Docs/WeaponProfiles.md`: verify
+box shape, thickness, single/world-aligned finish, resolution, supported impact
+angles and shared budgets before adding its opt-in component tag. Keep an
+unsupported source on the legacy path; never approximate a compound room shell
+as a filled box. Review generated seams, rim/side UVs and sub-cell bridges through
+the camera feed. This is not an automatic arbitrary-building preparation tool.
+
 ## Validate
 Run the read-only check against saved content, using the narrowest folder
 or package covering the change. Build VictoriaEditor first. Set `UE_ROOT`

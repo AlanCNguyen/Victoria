@@ -6,6 +6,9 @@ float3 sum = rgb * 2.0;
 float weights = 2.0;
 float silhouette = 0.0;
 float crease = 0.0;
+// Stencil 6 marks damaged walls: no ink on them, no crease beside their cuts.
+float damagedCenter = step(abs(Stencil.r - 6.0), 0.5);
+float damagedNear = damagedCenter;
 const float2 offsets[4] = {float2(1,0), float2(-1,0), float2(0,1), float2(0,-1)};
 [unroll]
 for (int i = 0; i < 4; ++i)
@@ -16,6 +19,7 @@ for (int i = 0; i < 4; ++i)
     float3 dn = NormalWS.xyz - n;
     // Ink the foreground side only. Downweight fine normal-map detail.
     silhouette = max(silhouette, smoothstep(0.035, 0.14, dz));
+    damagedNear = max(damagedNear, step(abs(SceneTextureFetchFunc(Parameters, PPI_CustomStencil, p).r - 6.0), 0.5));
     crease = max(crease, smoothstep(0.65, 1.65, dot(dn,dn)));
     float w = (1.0 - smoothstep(0.015, 0.06, abs(dz))) * saturate(1.0 - dot(dn,dn));
     sum += SceneTextureFetchFunc(Parameters, PPI_PostProcessInput0, p).rgb * w;
@@ -47,6 +51,7 @@ skyColor *= (0.32 + skyExcess / (1.0 + 1.25 * skyExcess)) / max(skyPeak, 0.32);
 rgb = lerp(rgb, skyColor, skyMask);
 
 float detail = crease * saturate(CreaseStrength) * (1.0 - smoothstep(500, 2800, z));
-float contour = max(silhouette, detail) * (1.0 - smoothstep(2200, 7500, z));
+detail *= 1.0 - damagedNear;
+float contour = (1.0 - damagedCenter) * max(silhouette, detail) * (1.0 - smoothstep(2200, 7500, z));
 float3 ink = float3(0.006, 0.009, 0.011);
 return lerp(rgb, min(rgb, ink), saturate(contour * InkStrength)) * View.OneOverPreExposure;
