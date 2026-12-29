@@ -89,3 +89,24 @@ Content/MetaHumans/
 
 # Dash plugin cache
 /DashLibData/
+
+# Motel front props from Fab; listings in Docs/PinecrestMotel.md, "Front facade"
+/Content/PlasticChair/
+/Content/SocketAndPivot/
+/Content/ZD_Patio_Collection01/
+/Content/__ExternalActors__/ZD_Patio_Collection01/
+/Content/__ExternalObjects__/ZD_Patio_Collection01/
+/Content/StaticMeshes/SM_OldConditioner*
+/Content/Materials/M_OldConditioner*
+/Content/Textures/OldConditioner*/
+/Content/Fab/NewspaperBox/
+/Content/Fab/PottedPlants/
+/Content/Fab/Megascans/Surfaces/Gravel_Ground_vi0maebg/
+/Content/Maps/PreviewScene.umap
+/Content/Fab/Megascans/Surfaces/Wood_Roof_Shingles_tmllfixn/
+/Content/Fab/Megascans/Surfaces/Pink_Brick_Wall_ugfnch2lw/
+/Content/Fab/Megascans/Surfaces/Asphalt_Road_tiggcjdo/
+/Content/Fab/Megascans/Surfaces/Concrete_Sidewalk_uhrofcig/
+/Content/Fab/Megascans/Models/Modular_Wooden_Fence/
+# Generated from the scanned fence by Tools/PinecrestFront.py
+/Content/Env/Pinecrest/Front/SM_Front_FenceRun.uasset

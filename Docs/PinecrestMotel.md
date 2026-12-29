@@ -211,3 +211,76 @@ no findings. Packaged performance and clean-clone restoration pending.
 - Pending human review: walking and driving recordings, packaged performance,
   door burst and full navigation passes. The windows use opaque dark panes,
   and the wooded perimeter and highway are bounded first-pass scenery.
+
+## Front facade - 2026-12-28
+
+Modelled on a roadside-motel photo: a gabled sign over the office and lobby, white
+lap siding, a cream brick base, a shingled porch roof, a gravel
+lot with a grass verge, and arm's-length props. Win64, cm. The old marquee,
+porch columns, parking stripes, text signs and the floating "SAFE ROOM" and "CHECK IN"
+text are hidden, not deleted. The office bays use casings without a number plaque,
+VACANCY hangs inside the office window, and the air conditioner sits on a sill.
+The `SAFE ROOM` HUD message inside Room 106 is unchanged.
+
+Run `Tools/PinecrestFront.py` in the editor outside PIE, after the passes above.
+It rebuilds everything tagged `PinecrestFront`. Its sign outlines
+(`Tools/PinecrestSignGlyphs.json`) and packed scan ORMs come from
+`Tools/PinecrestFrontSources.ps1`.
+
+Restore these from Fab first. Vendor files stay out of git.
+
+| Listing | How | License |
+| --- | --- | --- |
+| [Free Plastic Chair](https://www.fab.com/listings/a80787e0-1b97-4b55-afb8-2fbfacf999a6) | Add to project, `/Game/PlasticChair` | Fab Standard |
+| [Patio Furniture Collection](https://www.fab.com/listings/df01743a-2a67-4c22-b8da-b0037a0b42c8) | Add to project, `/Game/ZD_Patio_Collection01` | Fab Standard |
+| [Working Vending Machine](https://www.fab.com/listings/0f4847d3-9f93-439f-ae77-fe2506830ed2) | Add to project, `/Game/SocketAndPivot` | Fab Standard |
+| [Old Air Conditioner](https://www.fab.com/listings/24cbffa2-a1cf-4ede-bf77-1528cdee83e6) | Add to project, `/Game/StaticMeshes` | Fab Standard |
+| [Newspaper Box With Mat](https://www.fab.com/listings/a9f12ef1-ee5b-46d8-baef-a23eb2ab3106) | Download GLB; the script imports it | CC-BY, Andrei Ghenoiu |
+| [Optimized Potted Plants](https://www.fab.com/listings/f37cf699-c332-49a3-ba04-d45575936802) | Download GLB; the script imports it | CC-BY, Nicholas 3D |
+| [Gravel Ground](https://www.fab.com/listings/c19d425f-4957-4238-b1d7-34c984e9867f) | Download the 2K texture set | Fab Standard |
+
+Wall and roof finishes are Fab scans (2K texture sets, download only; the script imports them):
+
+| Listing | Use | License |
+| --- | --- | --- |
+| [Wood Roof Shingles](https://www.fab.com/listings/b629335f-a242-486c-9897-6c6f1c793f0a) | Porch roof | Fab Standard |
+| [Pink Brick Wall](https://www.fab.com/listings/d589ca39-0eff-4e10-bcb0-1cd8fc4d922a) | Base, drained of its pink to cream | Fab Standard |
+
+The siding reuses the project's Painted Wooden Planks scan.
+
+The vending machine is the pack's stocked `BP_Vend_Machine` as set dressing: its
+interaction needs the pack's own pawn component. Its lights are cut to 0.8% for dusk exposure.
+
+Grounds, applied by the same script (Fab Standard; 2K, download only):
+
+| Listing | Use |
+| --- | --- |
+| [Asphalt Road](https://www.fab.com/listings/fc52e5d3-8c95-4e0e-af45-0763cbd3ffd9) | Highway; shoulders use the gravel scan |
+| [Concrete Sidewalk](https://www.fab.com/listings/c6ceb7d9-54bb-4beb-98f0-14a9afd58113) | Walkway |
+| [Modular Wooden Fence](https://www.fab.com/listings/117eb23f-f678-4419-8752-7bc15ebe9620) (GLTF, Medium) | Boundary, joined into 20 m runs |
+
+The old 2.2 m boundary wall is invisible but still collides, so the play area is unchanged.
+
+The two CC-BY props need that credit in the game's credits before release.
+Collision: sign lettering, plants, grass and verge do not block. Each finish has
+a physical material; vendor props get per-instance overrides.
+`Tools\ValidateAssets.bat /Game/Env/Pinecrest/Front environment /Game/Maps/PinecrestMotel`
+has no errors; its collision reviews are for the decorative pieces. Surface audit:
+no findings. Packaged performance and clean-clone restoration are not tested.
+
+## Lot and interior dressing - 2026-12-28
+
+`Tools/PinecrestFront.py` also applies these:
+
+- `M_Front_Lot` (world-space, from the gravel scan): pale dust mottling, two pairs
+  of tyre tracks, damp patches, puddles and dry ground, plus `SM_Grass` clumps with
+  a straw tint. Visual only; the flat court still provides collision.
+- Plain cream brick base on every bay, stopping at the door openings. Door and
+  window trim is white, and the end gables use the siding scan.
+- Toilets, nightstands, framed pictures, lobby sofas, desk, chair, rug and counter
+  are swapped for models from the Free Furniture, Old Furniture and Media
+  Furniture packs. Each generated prop stays, hidden, as the collision and
+  surface proxy, so reverting means showing it again and deleting the tagged actor.
+
+Still project-made: washstand, bench, carpet, panelling, lobby and bath shells,
+drapes, sash, Hub drapes, lights and doors. No owned pack has a matching model.

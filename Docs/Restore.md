@@ -50,6 +50,7 @@ Exact variants and import settings are in [PinecrestMotel.md](PinecrestMotel.md)
 | Media Furniture (UE version) | `3dd93233-ff6f-48e7-9120-5d08b43bcb48` | `TableSet01` |
 | 9 Megascans surfaces (2K UE Mid glTF) | table in PinecrestMotel.md, "Surface scans" | `Fab/Megascans/Surfaces` |
 | Desk, chair, dresser (`ue_low` glTF) | links in PinecrestMotel.md, "Quixel furniture" | download only; step 6 imports them |
+| Front facade, road, walkway and fence (12 listings) | table in PinecrestMotel.md, "Front facade" | see that table |
 
 ### Magazines (needed by the rifles)
 
@@ -72,7 +73,7 @@ git status --short          # those two folders should no longer be listed
 ```
 
 This covers the kit tuning, weapon and inventory hooks, door animation reparent, outline
-material, door frame collision and Downtown West material edits described in `AGENTS.md`.
+material, door frame collision and Downtown West material edits described in `AGENTS.md` and `Docs/VendorContent.md`.
 You do not need to redo them by hand or run the weapon installers.
 
 After editing any other vendor file, save it to the repo with `git add -f <file>` and commit.
