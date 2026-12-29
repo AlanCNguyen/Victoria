@@ -1,5 +1,9 @@
 # Weapon profiles
 
+Acceptance requirements: [Weapon Standards](WeaponStandards.md). Agent workflow:
+`.devin/skills/weapon-work/SKILL.md`. This guide describes the implementation;
+weapon-specific offsets and rebuild details are not universal requirements.
+
 `BP_Weapon_ColtACR` is the reference implementation. Its Victoria Weapon
 component points at `/Game/Weapons/ColtACR/DA_ColtACR`, which inherits
 `/Game/Weapons/Profiles/DA_AR15`. The weapon and pickup Blueprints still

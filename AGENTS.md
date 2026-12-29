@@ -10,6 +10,7 @@ This file is cut off when auto-loaded past about 16 KB, so keep it short: put lo
 | --- | --- |
 | Any map, environment import or mesh generator | `map-work` skill, then `Docs/MapStandards.md` and `Docs/EnvironmentGameplayStandards.md` |
 | New or changed assets | `asset-work` skill, then `Docs/AssetCreationStandards.md`, `Docs/AssetAcceptance.md` |
+| Weapons: meshes, rigs, animations, optics, attachments, profiles or handling | `weapon-work` skill, then `Docs/WeaponStandards.md`; also `asset-work` for asset changes and `inventory` for profiles, pickups, ammunition or equip flow |
 | Kit or vendor pack edits, reinstalls | `Docs/VendorContent.md` |
 | Camera, post process, stencil | `Docs/CameraFeed.md`, `Docs/CelFeed.md` |
 | Player, NPCs, health | `Docs/PlayerMovementStandards.md`, `Docs/NPCBehaviorStandards.md`, `Docs/NPCModelStandards.md`, `Docs/HealthDamageStandards.md` |
@@ -17,7 +18,7 @@ This file is cut off when auto-loaded past about 16 KB, so keep it short: put lo
 ## Mandatory skill and verification workflow
 
 - Before editing, invoke every applicable skill, not just the most obvious one, and read its required standards. A reference to another applicable skill is not an invocation: invoke that skill too. Reassess when the scope changes.
-- Feature skills in `.devin/skills/` are `doors`, `health-damage`, `npcs`, `player-movement`, `menus` and `inventory`; `map-work` and `asset-work` also apply when their scopes overlap. A doorway mesh change, for example, requires `doors`, `map-work` and `asset-work`.
+- Feature skills in `.devin/skills/` are `doors`, `health-damage`, `npcs`, `player-movement`, `menus`, `inventory` and `weapon-work`; `map-work` and `asset-work` also apply when their scopes overlap. A doorway mesh change, for example, requires `doors`, `map-work` and `asset-work`.
 - If an applicable skill cannot be invoked, read its `SKILL.md` directly and report the fallback. If required instructions are unavailable or conflict, report the blocker and ask for clarification before the affected edits; do not silently skip or waive requirements.
 - Before completion, run the checks required by the skills and standards against the final saved changes. Rerun affected checks after subsequent edits. A build, commit or passing folder scan alone is not proof of standards compliance.
 - In the completion report, name the skills and standards used and summarize required checks as **passed**, **failed**, **not run** (with reason) or **N/A** (with justification). Resolve failures and document review findings and owner-approved exceptions as required by the standards.
