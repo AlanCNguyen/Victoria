@@ -9,13 +9,14 @@ playtest. Do not add a map-name check, level Blueprint or per-map weapon hook.
 1. Decide what the player can move, operate, shoot through or break before
    combining meshes. Keep the frame, moving leaf, wall, window and loose
    contents separate. Do not bake interactive objects into scenery.
-2. Set **Phys Material** on the master material. Material instances inherit it
-   unless they override it. A new finish is not classified by its visual color.
-   Use a local instance or component override instead of modifying Fab assets.
-3. For composite meshes, set **Simple Collision Physical Material** in the
-   Static Mesh Editor to the core: painted timber is wood, not paint. Set
-   **Phys Material Override** on a component for an exceptional placement.
-   Preserve these properties through reimports and geometry rebuilds.
+2. Classify each finish with a physical material on the master material;
+   instances inherit it unless they override it. A new finish is not
+   classified by its visual color. For surface types, use a local instance
+   or component override instead of modifying Fab assets. Other permitted
+   vendor changes are in Map Standards §8.
+3. A composite mesh takes its collision physical material from the core:
+   painted timber is wood, not paint. Preserve these properties through
+   reimports and geometry rebuilds. Editor steps: the `map-work` skill.
 4. Give each penetrable layer its own component with closed, thickness-correct
    collision. It must block Camera (kit bullets). Check Pawn, Visibility,
    interaction and navigation separately. Fit collision around openings; a
@@ -99,52 +100,29 @@ sound, simulated body or opening in the geometry.
 - Fixed counters, load-bearing furniture and fixtures stay static. Fit
   collision to usable surfaces and recesses. Use `AVictoriaImpactSurface`
   for material-specific marks on fixtures. Marks do not alter collision.
-- Place each independently knockable item as `AVictoriaLooseProp`. Set its
-  Visual mesh, center its bounds on the Body box, fit the box to the object,
-  set MassKg and place just above support, not intersecting other objects.
+- Place each independently knockable item as `AVictoriaLooseProp`, fitted
+  and resting just above support, not intersecting other objects.
   The Body owns collision and simulation; the Visual has no collision.
   The body starts asleep, blocks Camera, overlaps the player and does not
   affect navigation. Loose props stop shots rather than acting as partitions.
-- Leave FragmentMesh empty for sturdy props. For fragile props set a chip
-  mesh, matching finish, break sound, Durability and BreakSpeed (zero disables
-  impact breakage). Gun damage and hard impacts can break these items.
-  Fragments collide only with static surfaces and expire after 6-9 seconds.
-  Do not simulate whole rooms or give small debris player-blocking collision.
-
+- Sturdy props have no FragmentMesh. Gun damage and hard impacts can break
+  fragile ones. Fragments collide only with static surfaces and expire after
+  6-9 seconds. Do not simulate whole rooms or give small debris
+  player-blocking collision. Setup steps: the `map-work` skill.
 ## Import and quality pass
 
-Start with [Asset Creation Standards](AssetCreationStandards.md). Use
-`Tools\ValidateAssets.bat` with `environment` for fixed architecture and
-`prop` for loose items. Both include the surface audit. Supply a map to
-check placed actors as well as art, and attach the result to the
-[acceptance record](AssetAcceptance.md).
+Start with [Asset Creation Standards](AssetCreationStandards.md). Validate
+fixed architecture with the `environment` profile and loose items with `prop`;
+both include the surface audit. Supply a map to check placed actors as well as
+art, and attach the result to the [acceptance record](AssetAcceptance.md).
+Review the audit: resolve missing assignments on gameplay surfaces and document
+decorative, noncolliding and unused exceptions. `Tools/InstallSurfaces.py` only
+creates missing library assets or restores reviewed Apartment assignments.
+Commands and setup are in the `map-work` skill.
 
-Run `Tools/AuditSurfaces.py` in the editor with the target level loaded.
-For a different content folder use the Unreal Python console:
-
-```python
-import runpy, unreal
-from pathlib import Path
-audit = runpy.run_path(str(Path(unreal.Paths.project_dir()) / 'Tools/AuditSurfaces.py'))['audit']
-audit('/Game/MyEnvironment')
-```
-
-For a commandlet, use `-run=pythonscript -script="<absolute path>/Tools/AuditSurfaces.py"
--SurfaceRoot=/Game/MyEnvironment -SurfaceMap=/Game/Maps/MyMap`. The scan
-reads a folder and the **loaded** level actors. Pin World Partition cells
-before interactive checks. Review `Saved/SurfaceAudit.json`; suggestions
-are hints, not automatic edits. Resolve missing assignments on gameplay
-surfaces and document decorative, noncolliding and unused exceptions.
-
-Run `Tools/InstallSurfaces.py` only to create missing library assets or
-restore reviewed Apartment assignments. It does not classify arbitrary
-imports. After kit reinstall follow [weapon installation](WeaponProfiles.md#installation)
-and [door installation](ApartmentAssets.md#rebuilding-and-testing-doors).
-
-Quality pass: run `Tools/CheckBallistics.py` and `Tools/CheckDoorInteraction.py`
-in separate dedicated Apartment editor sessions with `-BallisticsPIE` and
-`-DoorPIE`, respectively. In each new level, test both sides of each new
-assembly, stop vs reduced damage behind cover, decals, door clearance and
-interaction after failure, prop stability, knock-over, fracture and debris
-expiry. Record the tested map, exceptions and results. A passing folder
-scan alone does not verify collision geometry or player reach.
+Quality pass: run the ballistics and door interaction checks. In each new level,
+test both sides of each new assembly, stop vs reduced damage behind cover,
+decals, door clearance and interaction after failure, prop stability,
+knock-over, fracture and debris expiry. Record the tested map, exceptions and
+results. A passing folder scan alone does not verify collision geometry or
+player reach.

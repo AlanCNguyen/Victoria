@@ -75,7 +75,7 @@ The separate shotgun shell loop, melee and throwable logic are not replaced.
 
 ## Installation
 
-After a kit reinstall, restore the inventory edits documented in AGENTS.md,
+After a kit reinstall, restore the inventory edits documented in VendorContent.md,
 close Unreal and run `Tools\InstallWeaponProfiles.bat`. Set `UE_ROOT` if
 the engine is not in `D:\Games\UE_5.9`. This builds VictoriaEditor and runs
 `Tools/InstallWeaponProfiles.py`. It restores hooks in `BP_FPCharacter`

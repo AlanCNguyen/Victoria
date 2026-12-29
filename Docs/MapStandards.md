@@ -1,6 +1,6 @@
 Map Standards: Victoria
 
-Owner: [name]
+Owner: Alan Nguyen
 Applies to: every map in Victoria, including future maps
 Mirror: Docs/MapStandards.md in the repo. The repo copy is what agents and the validation script read. Keep both identical.
 How to use this document
@@ -11,6 +11,22 @@ How to use this document
     Rules marked (auto) are checked by the validation script and don't need human review.
     A map is done when the reviewer closes the Quality pass issue and the validation script passes clean.
     Re-check each map weekly until driving ships.
+
+Before calling a map done
+
+Run through this list and record what was not checked. Details are in the sections below.
+
+    Read this document and Docs/EnvironmentGameplayStandards.md before changing the map.
+    Run Tools\ValidateAssets.bat on each changed kit with the map, and Tools/AuditSurfaces.py. Resolve errors and account for reviews.
+    Walk every door and intended route in Play with the player capsule, after the last geometry change. A trace or screenshot from before a change does not count (§2).
+    Rebuild the navmesh if the map has NPC areas (§2).
+    Check that no new collision is invisible or wider than the art it stands for, including generated wall pieces and hidden proxies (§2).
+    Confirm each finish resolves to the intended physical material in game. A material instance must override the parent's (§7).
+    Check placed scale: nothing stretched unevenly, props at 1.0 (§1).
+    Look at the changed areas through the cel camera feed, inside and outside (§9).
+    Check that new vendor content is git-ignored, listed with its source, and covered in Docs/Restore.md (§8).
+
+The "(auto)" tag marks rules meant for script checking. Not all are implemented, so check the rest by hand. The current coverage is listed in the `map-work` skill.
 
 Logging failures as bugs
 
@@ -44,6 +60,7 @@ Stair rise	17 to 18 cm, with ramp collision under stairs
     Every intended route can be walked from start to end.
     Step height no more than 45 cm. Walkable slopes no steeper than 44°.
     No invisible blockers on intended paths.
+    Doorways are clear: no wall, trim or prop collision inside an opening. Re-walk after regenerating any wall or facade.
     The navmesh covers every NPC area and is rebuilt before testing.
     Chokepoints and sightlines are deliberate, not accidental.
     Tight first-person corridors stay off the road network.
@@ -146,6 +163,7 @@ Passes when: the full route is walked and driven with audio, with no gaps or wro
 
     Environment Gameplay Standards (Docs/EnvironmentGameplayStandards.md) applies to every new or revised map, asset kit and import. Apartment 3B is the reference scene, not a runtime dependency.
     Assign physical materials to reusable finishes; specify the collision core of composite walls and door leaves. Test penetration, hard cover and both faces of each new assembly.
+    A material instance with its own physical material sets override_phys_material, or it silently uses the parent's.
     Use BP_Door for playable hinged openings. Check hand contact, collision, latch release, independent hinges and the cleared passage after destruction.
     Separate movable items from built-ins. Use VictoriaLooseProp for knockable and fragile objects. Debris must not obstruct the player or navigation.
     Attach the surface audit and gameplay checks from the environment standard to the Quality pass. Record exceptions, including deliberate non-interactive set dressing.
@@ -164,7 +182,9 @@ Passes when: a full playthrough of the map's content is completed, including a s
     No placeholder assets or untextured meshes. (auto)
     Texture budget: source textures are capped at 2K. 1K usually suffices for props and small surfaces. (auto)
     Do not download 4K/8K tiers. When Fab or another source offers a resolution or quality choice, pick the 2K-or-lower option.
-    The project TextureLODSettings cap protects legacy imports above 2K at runtime. Do not bulk-edit individual texture limits. The source budget still applies to new assets.
+    The project TextureLODSettings cap protects legacy imports above 2K at runtime. A per-texture Maximum Texture Size clamp (2048 or lower) is allowed on project and vendor textures, to meet the budget or reduce memory. Clamp individually or a few at a time, saving between; never batch-edit across many textures. A clamp does not excuse downloading a larger tier when a 2K-or-lower one is offered.
+    Changing vendor assets: never overwrite a vendor original to make a variant; make a project copy. Allowed in place, without deleting source data: texture clamps, import settings (sRGB, compression, normal map green channel) and documented post-install tuning. Record each in Docs/VendorContent.md or Docs/Restore.md, or reapply it from a script, because reinstalling the pack undoes it.
+    Resizing: scale placed actors within the §1 limits. To change an asset's size permanently, edit a project copy.
     Hero exceptions (player-held items, hero vehicles, close-up hero surfaces) may exceed 2K with owner approval.
     Unused assets are not kept in the project. After installing a pack, prune it to the used variants plus their dependency closure; delete the rest. Packs are reinstallable from Fab.
     Low-tier meshes are the norm. When a source offers quality or poly-count variants, pick the lower one. Placed meshes should carry a real LOD chain (and impostors where offered); high-poly single-LOD meshes are not placed.
@@ -274,3 +294,6 @@ Changing this document
 Change log
 
     K&L2 standard: review preset changed from the bodycam "Camera Feed Reference" to the Kane & Lynch 2 camcorder look (`DA_CameraFeed_KL2` + `M_CameraFeed_KL2`, 480p render target). "Camera Feed Reference" renamed "Camera Feed Standard" throughout. Macroblock, scanlines and HUD stamp text are out of the standard; detection boxes and the stencil table stay.
+    Cel standard confirmed (2026-12-28): the cel shading preset DA_CameraFeed_Cel + MI_CameraFeed_Cel is the standard. It replaces the K&L2 entry below, which is history.
+    Added the pre-completion checklist, script coverage notes, doorway clearance and physical material override rules; filled in the owner.
+    Texture clamps allowed (2026-12-28): per-texture Maximum Texture Size clamps and recorded in-place vendor settings are permitted; batch edits and overwriting vendor originals are not.

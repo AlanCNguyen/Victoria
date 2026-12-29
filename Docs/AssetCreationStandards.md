@@ -17,6 +17,8 @@ The unit of review is a reusable asset and its dependencies, not a screenshot.
    Keep restricted source files out of version control. Verify a clean clone
    can restore ignored dependencies. Never overwrite original vendor packages
    to make a local variant.
+   Recorded in-place settings such as texture clamps are allowed; see
+   [Map Standards](MapStandards.md) §8, "Changing vendor assets".
 4. Pick the validation profile below. Split mixed deliveries by role. Keep
    temporary imports in a developer workspace, never referenced by shipped
    assets. Inspect dependencies before moving production content.
@@ -78,7 +80,8 @@ without a prefix. Keep vendor paths intact; name project wrappers normally.
 - Prefer 1K or smaller for ordinary props. **2K maximum source dimension**
   unless an owner-approved hero exception is recorded. Choose the lower
   download tier. The project LOD cap is a runtime backstop, not permission
-  to import larger textures. Do not batch-edit texture limits.
+  to import larger textures. A per-texture Maximum Texture Size clamp is
+  allowed; do not batch-edit texture limits.
 
 First-pass **review thresholds** for individual assets, not scene budgets:
 
@@ -134,24 +137,10 @@ the asset preview.
 
 ## 5. Validation and acceptance
 
-Run the read-only check against saved content, using the narrowest folder
-or package covering the change. Build VictoriaEditor first. Set `UE_ROOT`
-if needed. Examples from the repository root:
-
-```bat
-Tools\ValidateAssets.bat /Game/Gameplay/Surfaces general
-Tools\ValidateAssets.bat /Game/Apartment/SM_Apt_FlatDivider environment /Game/Maps/Apartment
-Tools\ValidateAssets.bat /Game/Apartment/Salvage prop /Game/Maps/Apartment vendor
-```
-
-Argument order: Unreal folder or package (not an object path), profile,
-optional map (`-` to skip), optional `vendor` to skip local naming only.
-The tool checks registered packages, names for recognized classes, texture
-source dimensions and channel settings, direct staging references, mesh geometry and slots, and
-selected profile requirements. `environment` and `prop` also run the
-surface audit; a supplied map adds loaded door and loose-prop checks.
-Pin World Partition cells and run the interactive audit for unloaded regions.
-Validate referenced dependencies outside the chosen scope separately.
+Run the read-only check (`Tools\ValidateAssets.bat`) against saved content,
+using the narrowest folder or package covering the change, with the matching
+profile and map. Validate referenced dependencies outside that scope
+separately. Commands and arguments are in the `asset-work` skill.
 
 `Saved/AssetValidation.json` records findings. A nonzero process exit means
 a rule failed or the run could not complete. `review` findings require a

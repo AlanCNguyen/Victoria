@@ -2,21 +2,35 @@
 
 UE 5.9 tactical FPS project. The UE project lives at the repo root (`Victoria.uproject`), with `Docs/` alongside `Content/`, `Source/`, `Config/`, `Plugins/`.
 
+## Read before you start
+
+This file is cut off when auto-loaded past about 16 KB, so keep it short: put long notes in `Docs/` or a skill under `.devin/skills/`.
+
+| Work | Open first |
+| --- | --- |
+| Any map, environment import or mesh generator | `map-work` skill, then `Docs/MapStandards.md` and `Docs/EnvironmentGameplayStandards.md` |
+| New or changed assets | `asset-work` skill, then `Docs/AssetCreationStandards.md`, `Docs/AssetAcceptance.md` |
+| Kit or vendor pack edits, reinstalls | `Docs/VendorContent.md` |
+| Camera, post process, stencil | `Docs/CameraFeed.md`, `Docs/CelFeed.md` |
+| Player, NPCs, health | `Docs/PlayerMovementStandards.md`, `Docs/NPCBehaviorStandards.md`, `Docs/NPCModelStandards.md`, `Docs/HealthDamageStandards.md` |
+
+Say in your report which standards you applied and which checks you did not run.
+
+Feature notes are skills in `.devin/skills/`; open the one that matches the task: `doors`, `health-damage`, `npcs`, `player-movement`, `menus`, `inventory`.
+
 ## Asset acceptance
 For new, imported or revised assets, start with `Docs/AssetCreationStandards.md`. Search for reuse, follow the feature's naming, folder, art and gameplay contracts, then run `Tools\ValidateAssets.bat /Game/FolderOrPackage <profile> [MapOrDash] [vendor]` on saved content. Use `Docs/AssetAcceptance.md` in review; resolve errors and account for review findings. Do not bulk-rename vendor or existing content.
 
 ## Build
 `D:/Games/UE_5.9/Engine/Build/BatchFiles/Build.bat VictoriaEditor Win64 Development <path>/Victoria.uproject -waitmutex`
 (Build fails while the editor is open with Live Coding active — close the editor first.)
+- GOTCHA: Live Coding patches do NOT survive an editor restart — after a restart enable LC (`LiveCodingToolset.EnableLiveCoding`) and recompile, or do a full Build.bat. BPs loaded while a class is missing drop those component refs in memory — `EditorToolset.AssetToolset.ReloadAsset` restores from disk; do NOT save while broken.
 
 ## Maps
 `/Game/Maps/ElmStreet` — World Partition map recreating ~1350 Elm St, Manchester NH (main facade row, opposing row rotated 180°, back facade, street, Megascans hornbeam trees).
 `/Game/Maps/MainMenu` — launch map (GameDefaultMap); empty level whose WorldSettings GameMode override is `BP_MainMenuGameMode`.
 
-## Menu system
-- `Content/UI/WBP_MainMenu` — title + Play Demo (OpenLevel "PinecrestMotel") + Exit (QuitGame); built via UMGEditor.WidgetBlueprintEditorSubsystem, button OnClicked handlers are `self.<Widget>.OnClicked` entries in the DSL.
-- `Content/UI/BP_MainMenuGameMode` — GameModeBase that creates the widget on BeginPlay and sets UI-only input + mouse cursor.
-- Spec: Linear project "Game Menu System" (P-SLI-8), initiative "Victoria - First Pass on Core Gameplay". Draft 1 = main menu only; settings/pause/controller nav are later drafts.
+ElmStreet layout: the main row mirrors the opposite row (rotated 180 degrees about (2338.5, -2714.5)); interior pieces sit 71 cm off-mirror by design. `cafe_a` facade pieces are 500 cm long on local Y, so X-running facades need yaw +/-90, and `cafe_a_wall_windows_long` / `wall_pillar` are authored sideways (pitch/roll 90 is correct).
 
 ## World Partition gotchas
 - Actors save as external packages under `Content/__ExternalActors__/Maps/ElmStreet/`. They don't auto-load — pin them each session via `WorldPartitionBlueprintLibrary.get_actor_descs()` + `pin_actors(guids)`.
@@ -25,88 +39,19 @@ For new, imported or revised assets, start with `Docs/AssetCreationStandards.md`
 - 180° flips: use quaternion (0,0,1,0), not yaw+180 (breaks pieces with pitch/roll).
 - Pin actors: `wpl.pin_actors([d.guid for d in descs ...])` — takes GUIDs, not ActorDescs. `d.bounds` is a Box with `.min`/`.max` (no `.origin`).
 
-## Doors / interaction
-- Door damage standard: use the shared `BP_Door` / `UVictoriaDoorDamage` path. Break two distinct hinges (upper, middle or lower) to drop a leaf. Broken pins fall away and leave dark plates. Latch hits release it; panel shots never detach it. Penetration makes local through-holes; wood sheds nonblocking chips. Keep mesh cuts batched and off the game thread. Set the physical core and Allow CPU Access on the playable penetrable mesh (including automatic hardware swaps). See `Docs/EnvironmentGameplayStandards.md` and run `Tools/CheckBallistics.py` with `-BallisticsPIE -DoorBurst` in Apartment.
-- `Content/Blueprints/BP_Door` — child of kit `BP_Interaction_Base`. `Hinge` (SceneComponent) under DefaultRoot, `DoorMesh` (StaticMeshComponent) under Hinge; vars: `DoorAsset` (static mesh), `OpenAngle`, `bOpen`, `InteractBoxExtent` (Vector literal format `"X=60 Y=40 Z=90"`). `Interface_Interact` runs a timeline rotating Hinge yaw to toggle. Construction sets DoorMesh mesh, offsets leaf so its min-edge sits at the hinge, and parents `InteractionArea` to the leaf.
-- Placing doors: leaf extends **-localY** from the actor origin (hinge at the opening's max-localY jamb edge). Instance-edit `DoorAsset` then scale `DoorMesh` Y to fill odd-width openings. Placed instances are labeled `door_<kind>_x_y` in ElmStreet.
-- ElmStreet door frames had single-convex-hull collision sealing their openings — replaced with hand-built `KBoxElem`s via `body_setup.agg_geom` (KBoxElem x/y/z are FULL lengths). Leaves `SM_build_e_mod_lvl1_door_a` alone (leaf modeled into the mesh).
-- Downtown_West `cafe_a` facade pieces are 500cm long along local **Y**, thin in X, 600cm tall — X-running facades need yaw ±90.
-- The main row (y≈-900..-1000) is the opp row (y≈-4500..-6000) rotated 180° about (2338.5, -2714.5). Large stretches of the map were found **corrupted** (pitch±90 / r180, plus duplicate-stacked copies) — recovered globally by matching each fallen piece to its standing same-mesh mirrored twin (~250 actors fixed Dec 25) and deleting exact-duplicate stacks (89 groups, 187 actors removed). Interior pieces sit 71cm off-mirror by design — don't "fix" that.
-- Second corruption signature (back block y≈2600-3100, west column x≈-2198, east wall x≈6800-6890): a **plain-labeled duplicate sits ~70cm off a standing B_/E_ sibling sharing the same name index** — delete the flat plain copy; restore unpaired flats to the sibling's line (+70 in y) with same-mesh row yaw (X-running walls: 90; east wall: 0; west column: 180). `cafe_a_wall_windows_long`/`wall_pillar` meshes are authored sideways — pitch/roll 90 is their *correct* orientation; don't normalize those.
-
-## Vendor content (gitignored — reinstall via Fab on clone)
-Clone restore steps: `Docs/Restore.md`. Edited vendor files are tracked with `git add -f`; after editing another one, add it the same way.
-- `Content/Downtown_West/` — PurePolygons Downtown West Modular Pack
-- `Content/EuropeanHornbeam/` — Quixel Megascans European Hornbeam, pruned to the 4 used variants (Field_01–04_PP + dep closure) to shrink source art 9.4→4.1GB. Reinstall from Fab restores Forest/Sapling/Seedling variants.
-- `Content/MSPresets/` — Megascans plugin presets
-- `Content/BodycamFPSKIT/` — GAME DEV PRO BODYCAM FPS KIT (Fab cc66e2c7). Ships as a *complete project*: create it via the Epic launcher (Fab Library → kit → Create Project), then Migrate its content into this project's `Content/` (right-click kit root folder in ITS editor → Asset Actions → Migrate → pick `Victoria/Content`). Requires engine plugins AnimationWarping + AnimationLocomotionLibrary (both enabled in Victoria.uproject) and UE Manny skeleton. Kit is Blueprint-only.
-  - Vendor assets were tuned post-install (redo after reinstall): `BP_FPCharacter` EventGraph run literal 600→400, sprint literal 900→600, IA_Shoot run/sprint `Delay` 0.15→0.4 (doc §9 sprint→fire 0.3–0.5s), IA_Menu `CreateWidget` Class pin UI_Menu→`/Game/UI/WBP_PauseMenu.WBP_PauseMenu_C`; `UI_Settings` BT_Back `CreateWidget` Class pin UI_Menu→`WBP_PauseMenu_C` (Back returns to our pause menu); `AC_Interaction.TraceLenght` 250→200; `AC_ProceduralAnimation.LeanDegree` -22.5→-18.
-  - After kit reinstall, collapse `UI_Hud` > `VerticalBox_1` (`AmmoCount`, `MaxAmmo`) and `VerticalBox_313` (`WeaponName`, `IsAuto`), compile and save. Keep `RELOAD` unchanged. `AVictoriaHUD` shows the equipped gun and fire mode temporarily instead.
-  - In `UI_Controls`, collapse only `TextBlock` (Caps Lock hint) and `TextBlock_1` (F12 hint). Keep the controls panel and input bindings intact.
-  - Apartment mesh rebuilds: preserve Nanite on `SM_Apt_` LoftDeck, BuiltIns, WallDetails, PrepMess, Wrappers, FlatLights, Errands, FlatEast/West/North/South, FlatBedroom, FlatDivider, FlatBath, FlatWetWall, ModernGalley, DoubleBed, Media, Aubusson, ThirdFloorLanding, WritingDesk, OrbitMonitor, LastNight and CollectorCabinet. For VSM queue warnings, check `r.Shadow.Virtual.NonNanite.NumPageAreaDiagSlots 10` and `r.Shadow.Virtual.NonNanite.LargeInstancePageAreaThreshold 10` while turning in the living room; restore 0 and -1 after the test.
-- `Content/Phoenyx*/` — Black Phoenyx "Phoenyx Anim Pack 2" (Fab fc22be59). 15 Epic-skeleton anims: surrender, prone surrender, drop-weapon, prisoner walk, sit/stand. In-place, no root motion.
-- `Content/Prisoner*/` — RIB Studio "Prisoner MocapAnimPack" (Fab 41ce0073). 128 UE4-skeleton mocap anims (5 styles × idles/transitions, Surrender_Set, locomotion for styles 01–02). Retarget UE4→UE5 Manny first, then →MetaHuman skeleton.
-- `Content/MetaHumans/` — generated MetaHuman character assets (assembled in-editor via MetaHuman Creator; not committed).
-
-## Inventory
-- Modular gun profiles: `Docs/WeaponProfiles.md`. After restoring the kit inventory edits, close Unreal and run `Tools\InstallWeaponProfiles.bat` to rebuild and restore the swap, grip drop, reload notify and support-hand curve hooks. `BP_Weapon_ColtACR` uses `DA_ColtACR` -> `DA_AR15`.
-- Tab opens the body-slot display. X drops the active gun via the kit's `SpawnPickup` and `SwapWeapon`; F picks up. Spare magazines are derived from `DT_Item.ItemData.MaxAmmo` and the weapon's `WeaponCapacity`, not stored separately.
-- After kit reinstall: set `BP_Weapon_Pistol.WeaponCapacity` and `BP_Weapon_Pickup_Pistol.Item Data Ammo Count` to 17. In `BP_Item_Pickup`, use `VictoriaInventory.PickupHint` for the focus widget hint and switch on `VictoriaInventory.PreparePickup` in `Interface_Interact`, both taking `As First Person Character` and `WeaponStats`. Route Sling/Holster to Primary/SecondaryEquip, RifleAmmo/PistolAmmo to Primary/SecondaryAddAmmo, Melee/Throwable to their Equip events, ThrowableAmmo to ThrowableAddAmmo, Blocked to nothing. Do not call the old ItemChange path.
-
-## Menus
-- `GameDefaultMap=/Game/Maps/MainMenu` → `BP_MainMenuGameMode` (both in `Content/UI/`) → creates `WBP_MainMenu` (UIOnly input + cursor): PlayDemoButton → `OpenLevel PinecrestMotel`, ExitButton → QuitGame. ElmStreet has no GameMode override → `GlobalDefaultGameMode=BP_WalkthroughGameMode` → `BP_VictoriaPlayer`.
-- Pause: kit `IA_Menu` (Escape) → SetGamePaused + creates `WBP_PauseMenu` (repointed pin): BT_Resume → unpause + `BP_FPCharacter.CreateHUD` + GameOnly input, BT_Options → kit `UI_Settings` (graphics/audio/mouse/key-remap; Back repointed to `WBP_PauseMenu`) + refocuses input onto it, BT_Exit → QuitGame.
-- Escape handling: `WBP_PauseMenu`, `UI_Settings`, and `WBP_MainMenu` all have `bIsFocusable` + `OnKeyDown` overrides. Pause menu Escape → resume path (kit's IA_Menu RemoveAllWidgets kills the HUD, so resume must call CreateHUD); settings Escape → back to pause menu; main menu Escape → Handled (swallow). Without a focusable handler, an unhandled Escape falls through to the viewport and stops PIE.
-
-## Player movement
-- Player pawn: `Content/Player/BP_VictoriaPlayer` (BP child of kit `BP_FPCharacter`). `BP_WalkthroughGameMode.DefaultPawnClass` → `BP_VictoriaPlayer_C`. `AVictoriaCharacter` is the C++ fallback (input dormant while BP pawn used).
-- `BP_VictoriaPlayer` EventGraph: `Key|E` → `UVictoriaFunctionLibrary::FindNearestEnterableVehicle` → `EnterVehicle` (vehicle rigs/possesses any `ACharacter` driver itself; `E` also exits while driving). `Key|R` → `VictoriaGameMode.IsPursuitOver` → `Retry`.
-- Doc-tuned values on `BP_VictoriaPlayer` CDO: WalkSpeed 155, capsule r36/h90, CharMoveComp CrouchedHalfHeight 68, MaxWalkSpeedCrouched 120, WalkableFloorAngle 44, MaxAcceleration 800, BrakingDecelerationWalking 1200, AirControl 0.075, JumpZVelocity 380 (~39cm apex with GravityScale 1.9).
-- Tuning asset: `DA_PlayerMovement` (class `UVictoriaMovementSettings`, `Source/Victoria/VictoriaMovementSettings.h`) — all movement tunables from Docs/PlayerMovementStandards.md live here; nothing hard-coded. Spec sheet: Linear project "Player Movement" (P-SLI-7), initiative "Victoria - First Pass on Core Gameplay".
-- Kit gaps vs doc (custom work): stamina, prone stance (kit has prone ANIMS only), mantle 110–200cm band (kit vault caps at 170cm), fall damage, doors, noise/stealth, slow-walk + slow-crouch modifiers, strafe/backward speed multipliers, sprint ±45° forward lock.
-
-## NPCs
-- Specs: `Docs/NPCBehaviorStandards.md` (behavior) + `Docs/NPCModelStandards.md` (models). Linear: P-SLI-9 "NPC Behavior" (SLI-45–55), P-SLI-10 "NPC Behavior Gym" (SLI-56–57), P-SLI-11 "NPC Models" (SLI-58–65), initiative "Victoria - First Pass on NPC Behavior" (I-3). Tuning asset will be `DA_NPCBehavior` (class `UVictoriaNPCSettings`), mirroring `DA_PlayerMovement`.
-- `AVictoriaSuspectPawn` is the fleeing CAR (Chaos vehicle), not a person NPC — on-foot NPCs aren't implemented yet.
-- Character models: MetaHumans (decided Dec 25). Plugins `MetaHumanCharacter` (in-engine Creator, 5.6+) + `Mutable` enabled in Victoria.uproject; MetaHumanSDK ships EnabledByDefault (pulls RigLogic, HairStrands, ControlRig). Assemble via **UE Optimized** (Medium for NPCs — NOT UE Cine). Perf levers on the MetaHuman component: Facial Animation LOD Threshold → 0, disable body/neck correctives + neck procedural rig; card/mesh grooms over strands; LODSync Forced LOD never 0/1 on multiple NPCs.
-- Placeholders for Behavior Gym: kit ships `SKM_Manny`/`SKM_Quinn` + `ABP_Manny`/`ABP_Quinn` + full unarmed locomotion set + `BP_Enemy` under `Content/BodycamFPSKIT/Demo/Character/Mannequins/`.
-- Animation pipeline: pack anims are Epic (Phoenyx, UE5) / UE4 (RIB Prisoner) skeleton → retarget to MetaHuman skeleton via IK Retargeter (UE4→UE5 Manny hop first for the RIB pack).
-- Stencil tags (Map §9): civilian=3, hostile suspect=4 — flip via `SetCustomDepthStencilValue` on hostility only.
-
-## Health and damage
-- Spec: `Docs/HealthDamageStandards.md`. Linear: P-SLI-12 "Health and Damage" (SLI-66–74), initiative "Victoria - First Pass on Core Gameplay" (I-2). Tuning asset will be `DA_HealthDamage` (class `UVictoriaHealthSettings`, `Source/Victoria/VictoriaHealthSettings.h`), at `/Game/Player/DA_HealthDamage`.
-- `UVictoriaHealthComponent` (AC_Health, `Source/Victoria/VictoriaHealthComponent.*`) — the single shared health pool on every pawn. Self-wires to the owner's `OnTakePointDamage`/`OnTakeRadialDamage` (capture hit info; engine broadcasts these first) + `OnTakeAnyDamage` (applies via `ApplyDamageAmount`), so `UGameplayStatics::ApplyDamage` needs no per-pawn glue. `OnDied(InstigatedBy, HitLocation, HitImpulse)` → `HandleDeath` runs the default: player-controlled pawn releases input and reloads the level after `DeathTransitionSeconds` (works on ANY game mode — `BP_WalkthroughGameMode` is plain `AGameMode`, NOT `AVictoriaGameMode`); every other pawn calls `Ragdoll()` (capsule off, mesh sim physics, clears stencil 4, killing-hit impulse).
-- Weapon damage comes from `DA_HealthDamage.WeaponDamage` (keyed on damage-causer class name, walks class chain, `_C`-suffix keys match BP asset names), not the passed amount, when keyed. Seeded: Pistol 20, HeavyPistol 25, Shotgun 35, AmericanRifle 20, Sniper 25, Knife 25; grenade uses kit-passed radial damage. Kit `BP_FPCharacter.health` is ignored bookkeeping — `AC_Health` is authoritative. Verified PIE: single `AC_Health` on `BP_VictoriaPlayer`, pistol causer → −20, 0 → input release → level reload.
-- GOTCHA: Live Coding patches do NOT survive an editor restart — after a restart enable LC (`LiveCodingToolset.EnableLiveCoding`) and recompile, or do a full Build.bat. BPs loaded while a class is missing drop those component refs in memory — `EditorToolset.AssetToolset.ReloadAsset` restores from disk; do NOT save while broken.
-
-## Camera feed (MapStandards §9)
-- Standard preset: `/Game/CameraFeed/DA_CameraFeed_KL2` (class `UVictoriaCameraFeedSettings`, `Source/Victoria/VictoriaCameraFeedSettings.h`) — the §9 "Camera Feed Standard" (Kane & Lynch 2 camcorder look): exposure bounds/speed, film/fringe/blur look, feed materials, HUD toggles, stencil table. `/Game/CameraFeed/DA_CameraFeedReference` is the former bodycam standard, kept for A/B.
-- Applied via `UVictoriaFunctionLibrary::ApplyBodycamLook(UCameraComponent*)`, called from `BP_VictoriaPlayer` ReceiveBeginPlay on `FirstPersonCamera` → `VictoriaBodycam::ApplyLook` (also used by `AVictoriaCharacter` + cockpit cam). Appends the preset's `PostProcessMaterials` to `WeightedBlendables` after the kit's (Outline → Vignette → feed mats). The kit's `M_FishEyeLens_Inst` was removed from the `FirstPersonCamera` template — the camera is glasses-mounted, no lens distortion.
-- Feed materials: `DA_CameraFeedReference.PostProcessMaterials` is currently EMPTY — the lofi look is grade-only (grain 0.7, fringe 0.38, desat olive cast, crushed blacks, −0.4 EV bias, 65% resolve). `M_CameraFeed_Macroblock` was removed (visible blocks) and `M_CameraFeed_Segmentation` removed (intermittent full-frame blackout — unbound scene textures at its blend location). Assets still exist if revisited.
-- `DA_CameraFeed_KL2` — desat gray-green (sat 0.72/0.78/0.70), +0.5 EV bias, cool 7600K, bloom 1.4 @ thresh 0.65, fringe 1.1, materials [`M_CameraFeed_KL2` only — Macroblock dropped: its 220x124 cell grid read as screen lines]. `M_CameraFeed_KL2` = one Custom node (24fps-stepped chroma noise amplified in shadows; InterlaceAmount=0 — scanlines cut; CCD smear and its column sampling removed). `ScreenPercentage` field is currently NOT applied by ApplyLook — resolution is global via ini instead: `[SystemSettings] r.ScreenPercentage=100` + `r.ScreenPercentage.MaxResolution=720` (maximum 1280x720 render target upscaled; MaxResolution is a 16:9 pixel cap, only in UE ≥5.5) + `r.AntiAliasingMethod=2` (TAA — the default TSR leaves checkerboard row artifacts at 480p input; verified visually). Swap live via CVar `victoria.CameraFeedPreset /Game/CameraFeed/DA_CameraFeed_KL2.DA_CameraFeed_KL2` (empty = reference) — applies at next pawn BeginPlay/ApplyLook; pinned in `[ConsoleVariables]` so packaged builds default to KL2. Preset class gained Contrast, BloomIntensity, BloomThreshold, bShowFeedStamp (stamp = timestamp/coords top-center + unit bottom-right; KL2=false → REC only) fields (defaults preserve the reference look). `D3D12TargetedShaderFormats` lists PCD3D_SM5+PCD3D_SM6 (SM6 enabled; full shader recompile on next editor launch). COOK GOTCHA: presets are resolved by path at runtime so the cooker has no hard reference — `/Game/CameraFeed` is in `DirectoriesToAlwaysCook`; new presets outside that folder won't ship in the pak and `TryLoad` silently falls back.
-- FOV: camera template `FieldOfView=100` (~human-eyesight); kit runtime FOV kicks live in `BP_FPCharacter` EventGraph `K2Node_Select_5` (ENUM_Fov→degrees: FOVdefault 100, FOVsight 85, FOVscope4X 70, FOVscope8X 60 — FOVdefault was raised 90→100, post-install vendor edit to redo after kit reinstall).
-- `BP_WalkthroughGameMode` CDO `HUDClass = AVictoriaHUD` → bodycam stamp (timestamp/coords/REC/unit) + `DrawDetectionBoxes` for tagged actors. NOTE: editing a CDO via ObjectToolset needs `BlueprintToolset.CompileBlueprint` afterward or spawned actors keep the old class default.
-- Stencil tags: road=1 (`Ground_Street` + `Road_Line_*` actors in ElmStreet), vehicle=2 (`VictoriaVehiclePawn` meshes), civilian=3, hostile=4 (health settings `HostileStencilValue`, cleared on death), interactable=5 (`BP_Door.DoorMesh`, rendered only while kit focus-highlight is on).
-- `r.CustomDepth=3` (stencil) + `r.DefaultFeature.AutoExposure` re-enabled in DefaultEngine.ini. PP-material HLSL gotchas: `SceneTextureLookup` takes BufferUV → wrap UV in `ViewportUVToBufferUV`; stencil via `CalcSceneCustomStencil(uint2 bufferPx)`; scene textures are unbound at `BL_SceneColorAfterTonemapping`; `View.ViewSizeAndInvSize` is unreliable in PP Custom nodes — use fixed UV grids.
-- Child-BP component overrides: `BP_VictoriaPlayer` holds an inherited-component override on `FirstPersonCamera.PostProcessSettings.WeightedBlendables` — edits to the parent's template don't propagate past a recorded override; use `ObjectToolset.ResetProperties` on the child's `..._GEN_VARIABLE` template to make it follow the parent again.
-- Linear: P-SLI-13 "Map Tooling" (SLI-75–81 done), initiative I-1 "First Pass on Maps". Lumen GI + Virtual Shadow Maps enabled globally (`r.DynamicGlobalIlluminationMethod=1`, `r.Shadow.Virtual.Enable=1`).
-- M_Outline vendor edit (redo after kit reinstall): the kit's outline material Sobel-edge-detects **CustomDepth** — any `bRenderCustomDepth` actor gets its silhouette outlined, so tagging `Ground_Street` drew a full-width white line at the ground plane's far edge. Added a stencil mask: 5 `PPI_CUSTOM_STENCIL` taps mirroring the depth taps → `min(|stencil-1|, 1)` multiplied into the edge signal before `Clamp_1`, so stencil-1 road surfaces never produce outlines. `DrawDetectionBoxes` also skips stencil<2 and boxes covering >90% of the screen for the same reason.
-- Downtown_West vendor edits (redo after pack reinstall):
-  - `M_Default_Master`: `Add_Worldspace_NoiseOverlay` static switch flipped to **true** (was off by default — `T_blend_noise_a/b` + `Noise_*_Influence` scalars ship bound but inert; this gives every facade/trim instance tiling breakup). Also injected a `MaterialExpressionBumpOffset` between `Multiply_2` (tiled UV source) and ALL base-texture consumers (fcall_0/1/6/7/17 UVs + `Reroute_0`/`Reroute_8`) for POM-lite depth off `Displacement_1` height maps; height sampled via a dedicated `TextureSample_0` at base UVs (height_ratio 0.04, ref plane 0.5). Recompile + save after.
-  - `MI_Concrete_Ground_Tiles_A_Dark`: `Detail_*` texture set bound to `T_concrete_a_*` (tiling 6, normal intensity 0.6) for close-range micro detail.
-  - `Add_AO` re-enabled on 7 instances that overrode it off (green trims + matte black).
-  - `MI_prop_store_signs*` (7 variants): `Add_Emissive` static switch on + `Emissive_Intestiny` 5.0 — lit storefront signs that bloom through the sensor.
-- Lighting rig (ElmStreet, physical units): `DirectionalLight` 100000 lux + `atmosphere_sun_light` + `cast_cloud_shadows` + contact_shadow_length 50 (WS) + light_source_soft_angle 1.0; `SkyAtmosphere` + `VolumetricCloud` actors (kit `SkySphere` hidden); `ExponentialHeightFog` has `enable_volumetric_fog` + scattering_distribution 0.85; `PostProcessVolume` exposure window is **EV100** −2..16 (r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange=1 — min/max brightness are EV, not multipliers); practicals: 4 PointLights under `lamps_light_sign_*` props (source_radius 5 for crisp lamp shadows) + `CafeInteriorLight` RectLight (barn doors 60/45 — IES stand-in; no .ies assets ship in the packs).
-- Grime decals (ElmStreet): 22 `grunge_*` DecalActors scattered via line traces — crack/grunge MIs on road+sidewalk surfaces (y -1100..-4300, z snap via down-trace), `MI_Decal_Drips_*` on both facade rows (projected along wall impact normal). Decal rotator from `impact_normal.rotator()` (X axis = surface normal), decal_size X = projection depth (~50), Y/Z = width/height. WP line-trace gotcha: `SystemLibrary.line_trace_single` returns None until actors are pinned (`WorldPartitionBlueprintLibrary.pin_actors`), and HitResult fields are read via `h.to_dict()` (snake_case keys).
-
 ## Standards
 For every map, environment import and mesh generator, follow `Docs/EnvironmentGameplayStandards.md` (Map Standards §7). Use `/Game/Gameplay/Surfaces` PMs and tuning assets, `BP_Door` per playable hinged leaf and `AVictoriaLooseProp` for loose items. Run `Tools/AuditSurfaces.py` on new content. Keep collision PMs on regenerated meshes. `Tools/InstallWeaponProfiles.py` restores both `BP_Item_Base.Fire_HitScan` hooks after kit reinstall.
-See `Docs/MapStandards.md`, `Docs/PlayerMovementStandards.md`, `Docs/NPCBehaviorStandards.md`, `Docs/NPCModelStandards.md`, `Docs/HealthDamageStandards.md`.
+
+## Vendor content (gitignored)
+Packs, install steps and the post-install tuning to redo after a reinstall: `Docs/VendorContent.md`.
+
+## Camera feed (MapStandards §9)
+Default preset is `/Game/CameraFeed/DA_CameraFeed_Cel` at 75% render scale. Implementation notes: `Docs/CameraFeed.md`.
 
 ## Texture budget (MapStandards §8)
 - Max 2K source textures; 1K usually sufficient. Don't download 4K/8K tiers from Fab — pick lower-res install options when offered.
 - Global cap lives in Config/DefaultEngine.ini `[TextureLODSettings]` MaxLODSize=2048 — no per-asset edits needed.
-- WARNING: do NOT bulk-edit `max_texture_size` on many textures via script — each set triggers a rebuild and OOM-crashed the editor once. Use the ini cap, or clamp a handful at a time with saves between.
+- A single `max_texture_size` clamp is allowed (MapStandards §8). Do NOT bulk-edit it via script: each set triggers a rebuild and OOM-crashed the editor once.
 - Packs are pruned to used variants + dependency closure after install (MapStandards §8). Prefer low-tier mesh variants when a source offers them.
 
 ## Editor sessions
