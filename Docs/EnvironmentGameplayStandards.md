@@ -67,8 +67,9 @@ sound, simulated body or opening in the geometry.
   Ordinary doors must release with F in reach, push open with movement
   and close from both sides. A broken latch releases the leaf; only destroying
   two distinct hinges drops it. Penetrating panel shots cut the render mesh,
-  not the movement collider. Enable Allow CPU Access on the playable leaf
-  for cooked builds (`Tools/EnableDoorCuts.py` upgrades the Apartment hardware).
+  not the movement collider. Panel cuts must work in cooked builds; the
+  current mechanism is Allow CPU Access on the playable leaf
+  (`Tools/EnableDoorCuts.py` upgrades the Apartment hardware).
   Hard cover and `Bulletproof` doors remain operable but resist shot
   destruction. Verify no ghost interaction,
   collision or blocked passage after failure. Debris is temporary.

@@ -43,7 +43,7 @@ Starting health	Full
 §3 Player death
 
     At 0 health the player dies: input is released, the weapon lowers, and the game-over flow starts within 0.5 s. (auto)
-    Game over uses the existing flow: the game-over state offers Retry (the R-key retry path on BP_VictoriaPlayer) and Quit to main menu. Death is never a silent respawn. (auto)
+    Game over uses the existing flow: the game-over state offers Retry and Quit to main menu (currently the R-key retry path on BP_VictoriaPlayer). Death is never a silent respawn. (auto)
     A short death transition — fade plus fall-to-ground camera drop, 1.5 to 3.0 s — precedes the game-over screen.
 
 §4 NPC death

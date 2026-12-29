@@ -14,9 +14,14 @@ This file is cut off when auto-loaded past about 16 KB, so keep it short: put lo
 | Camera, post process, stencil | `Docs/CameraFeed.md`, `Docs/CelFeed.md` |
 | Player, NPCs, health | `Docs/PlayerMovementStandards.md`, `Docs/NPCBehaviorStandards.md`, `Docs/NPCModelStandards.md`, `Docs/HealthDamageStandards.md` |
 
-Say in your report which standards you applied and which checks you did not run.
+## Mandatory skill and verification workflow
 
-Feature notes are skills in `.devin/skills/`; open the one that matches the task: `doors`, `health-damage`, `npcs`, `player-movement`, `menus`, `inventory`.
+- Before editing, invoke every applicable skill, not just the most obvious one, and read its required standards. A reference to another applicable skill is not an invocation: invoke that skill too. Reassess when the scope changes.
+- Feature skills in `.devin/skills/` are `doors`, `health-damage`, `npcs`, `player-movement`, `menus` and `inventory`; `map-work` and `asset-work` also apply when their scopes overlap. A doorway mesh change, for example, requires `doors`, `map-work` and `asset-work`.
+- If an applicable skill cannot be invoked, read its `SKILL.md` directly and report the fallback. If required instructions are unavailable or conflict, report the blocker and ask for clarification before the affected edits; do not silently skip or waive requirements.
+- Before completion, run the checks required by the skills and standards against the final saved changes. Rerun affected checks after subsequent edits. A build, commit or passing folder scan alone is not proof of standards compliance.
+- In the completion report, name the skills and standards used and summarize required checks as **passed**, **failed**, **not run** (with reason) or **N/A** (with justification). Resolve failures and document review findings and owner-approved exceptions as required by the standards.
+- Do not describe work as fully validated or standards-compliant while required checks have failed or remain incomplete. Report partial completion and blockers explicitly. Never weaken validation rules or bypass hooks to obtain a pass.
 
 ## Asset acceptance
 For new, imported or revised assets, start with `Docs/AssetCreationStandards.md`. Search for reuse, follow the feature's naming, folder, art and gameplay contracts, then run `Tools\ValidateAssets.bat /Game/FolderOrPackage <profile> [MapOrDash] [vendor]` on saved content. Use `Docs/AssetAcceptance.md` in review; resolve errors and account for review findings. Do not bulk-rename vendor or existing content.

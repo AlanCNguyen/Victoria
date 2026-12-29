@@ -42,7 +42,7 @@ Scale
     Check new assets against a 180 cm mannequin before placing them.
     Natural assets (rocks, foliage, debris) may vary from 0.7 to 1.3, uniform scale only.
     No non-uniform scale on modular architecture. Fix kit pieces at the source instead. (auto)
-    Walls and floors that get resized use world-aligned materials, so texture density stays even.
+    Walls and floors that get resized keep even texture density. World-aligned materials are the expected way to achieve that; another method is acceptable if resized pieces stay even.
 
 First-person interior metrics (spaces the player moves through)
 Element	Size
@@ -86,9 +86,9 @@ Scale and layout
 
 Roads as data
 
-    Every road is a spline (Landscape Spline or Spline Mesh), never bare meshes. (auto)
-    Each spline carries lane count, direction, speed limit, road class, stop lines and crosswalks.
-    Splines are the single source for HUD lane lines, the segmentation overlay and future AI traffic.
+    Every road is authored as data, never baked into bare meshes: each road carries lane count, direction, speed limit, road class, stop lines and crosswalks. (auto)
+    That road data is the single source for HUD lane lines, the segmentation overlay, the generated road meshes and future AI traffic.
+    Landscape Spline or Spline Mesh components are the mechanism today; another authoring tool is acceptable if it delivers the same data and generated output.
     Road meshes generated from splines get stencil value 1 (see §9).
     The full road network is built now. Roads for later are blocked with the DrivingLocked Data Layer, not left unbuilt.
 
