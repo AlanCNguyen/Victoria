@@ -7,9 +7,22 @@ The unit of review is a reusable asset and its dependencies, not a screenshot.
 
 ## 1. Before creating anything
 
-1. Search the Content Browser by class, function, size and finish, including
-   existing kits. Reuse a mesh, material instance, profile or Blueprint child
-   before duplicating geometry or logic. Record why a new asset is needed.
+1. Prefer suitable Fab-sourced art over generated or custom art for all new
+   and revised assets, including weapons, buildings and clothing. Search in
+   this order: Fab assets already imported into Victoria, assets in the owned
+   Fab library, then the Fab marketplace. Search by function, style, size and
+   finish, including existing kits. Evaluate visual quality, reference match,
+   scale, technical compatibility, licensing and performance; Fab provenance
+   alone does not make an asset suitable. Ask the owner before purchasing.
+   If suitable Fab options are unavailable or unsuitable, consider existing
+   non-Fab assets before creating new custom art, and record the reason for
+   the fallback. Bespoke signage, geometry, garment fitting, rig adaptation,
+   collision and gameplay integration may still require custom work. Reuse
+   material instances, profiles and Blueprint children rather than duplicating
+   logic; do not replace bespoke gameplay logic merely to use a vendor asset.
+   This preference applies within the requested change, not as an instruction
+   to replace existing custom content in bulk. Search and acquisition steps
+   belong in the `asset-work` skill.
 2. Record intended use, closest camera distance, expected count, platforms,
    gameplay category, and whether it is project-owned or vendor-supplied.
 3. Record creator, source URL or Fab ID, license and redistribution limits,
@@ -112,6 +125,7 @@ alone does not make a mesh movable, interactive, audible or breakable.
 | Role | Required behavior |
 | --- | --- |
 | Structural cover or partition | Static; fit collision to thickness and openings. Block Pawn and Camera, test Visibility and navigation. Declare hard cover or penetration. |
+| Damage-ready wall layer | Separate facing, backing and framing; closed thickness-correct source, explicit core and project-owned CPU-readable runtime-cut variant. Preserve material slots and layer boundaries through rebuild/reimport. Follow localized wall-damage rules; no structural collapse or traversable breaches. |
 | Operable door | `BP_Door` per leaf; separate frame, hardware clear of movement, hand contact from both sides. Follow the [door damage standard](EnvironmentGameplayStandards.md#doors-and-passages): through-holes, wood chips, latch release, two distinct hinges required for detachment, clear passage after failure. |
 | Fixed furnishing | Static support, accurate recesses, intentional cover and decal response. Avoid one oversized hull. |
 | Loose or fragile prop | `AVictoriaLooseProp`; box owns physics, visual has no collision. Overlap Pawn, block Camera and world, no navigation obstruction. Declare sturdy or fracture. |

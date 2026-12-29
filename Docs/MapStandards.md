@@ -165,6 +165,7 @@ Passes when: the full route is walked and driven with audio, with no gaps or wro
     Assign physical materials to reusable finishes; specify the collision core of composite walls and door leaves. Test penetration, hard cover and both faces of each new assembly.
     A material instance with its own physical material sets override_phys_material, or it silently uses the parent's.
     Use BP_Door for playable hinged openings. Check hand contact, collision, latch release, independent hinges and the cleared passage after destruction.
+    Localized wall damage follows Environment Gameplay Standards: small-arms surface damage and non-traversable holes only, with independent layers, bounded work/debris and declared query/reset behavior. No structural collapse. Retest cover and intended routes after integration.
     Separate movable items from built-ins. Use VictoriaLooseProp for knockable and fragile objects. Debris must not obstruct the player or navigation.
     Attach the surface audit and gameplay checks from the environment standard to the Quality pass. Record exceptions, including deliberate non-interactive set dressing.
     All objectives can be reached and completed.
@@ -292,6 +293,8 @@ Changing this document
     Record each change below.
 
 Change log
+
+    Localized wall damage (2026-12-29): added small-arms-only scope and cross-reference for layer, collision/query, runtime-budget, reset and acceptance requirements. Structural collapse and automatic traversable breaches are excluded.
 
     K&L2 standard: review preset changed from the bodycam "Camera Feed Reference" to the Kane & Lynch 2 camcorder look (`DA_CameraFeed_KL2` + `M_CameraFeed_KL2`, 480p render target). "Camera Feed Reference" renamed "Camera Feed Standard" throughout. Macroblock, scanlines and HUD stamp text are out of the standard; detection boxes and the stencil table stay.
     Cel standard confirmed (2026-12-28): the cel shading preset DA_CameraFeed_Cel + MI_CameraFeed_Cel is the standard. It replaces the K&L2 entry below, which is history.

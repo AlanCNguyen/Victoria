@@ -6,6 +6,9 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "VictoriaSurfaces.generated.h"
 
+class UStaticMeshComponent;
+class UDecalComponent;
+
 UCLASS(BlueprintType)
 class VICTORIA_API UVictoriaSurfaceProperties : public UDataAsset
 {
@@ -28,6 +31,87 @@ struct FVictoriaShotSettings
 
 	UPROPERTY(EditAnywhere, Category="Shot", meta=(ClampMin="0"))
 	float EnvironmentDamage = 25.f;
+
+	UPROPERTY(EditAnywhere, Category="Shot", meta=(ClampMin="0.2", ClampMax="1.25"))
+	float WallHoleRadius = .75f;
+};
+
+USTRUCT(BlueprintType)
+struct FVictoriaWallErosionSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category="Wall", meta=(ClampMin="0", ClampMax="16"))
+	float InfluenceRadius = 1.f;
+
+	UPROPERTY(EditAnywhere, Category="Wall", meta=(ClampMin="0.2", ClampMax="16"))
+	float MaxRadius = 2.5f;
+
+	UPROPERTY(EditAnywhere, Category="Wall", meta=(ClampMin="0", ClampMax="32"))
+	float GrowthArea = .12f;
+
+	UPROPERTY(EditAnywhere, Category="Wall", meta=(ClampMin="0", ClampMax="3"))
+	float MaxDepth = 1.5f;
+
+	UPROPERTY(EditAnywhere, Category="Wall", meta=(ClampMin="0.25", ClampMax="4"))
+	float RadiusScale = 2.4f;
+};
+
+USTRUCT(BlueprintType)
+struct FVictoriaWallSettings
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category="Wall", meta=(ClampMin="0", ClampMax="128"))
+	int32 MaxCutsPerLayer = 128;
+
+	UPROPERTY(EditAnywhere, Category="Wall", meta=(ClampMin="0", ClampMax="128"))
+	int32 MaxModifiedLayers = 32;
+
+	UPROPERTY(EditAnywhere, Category="Wall", meta=(ClampMin="1", ClampMax="4"))
+	int32 MaxConcurrentCuts = 2;
+
+	UPROPERTY(EditAnywhere, Category="Wall", meta=(ClampMin="12", ClampMax="50000"))
+	int32 MaxSourceTriangles = 50000;
+
+	UPROPERTY(EditAnywhere, Category="Wall", meta=(ClampMin="0", ClampMax="128"))
+	int32 MaxActiveChips = 48;
+
+	UPROPERTY(EditAnywhere, Category="Wall", meta=(ClampMin="0", ClampMax="96"))
+	int32 MaxImpactMarks = 48;
+
+	UPROPERTY(EditAnywhere, Category="Wall", meta=(ClampMin="0", ClampMax="512"))
+	int32 MaxWorldImpactMarks = 256;
+
+	UPROPERTY(EditAnywhere, Category="Wall", meta=(ClampMin="0", ClampMax="24"))
+	int32 MaxChipsPerAssembly = 12;
+
+	UPROPERTY(EditAnywhere, Category="Wall", meta=(ClampMin="0.1", ClampMax="3"))
+	float ChipSeconds = 1.f;
+
+	UPROPERTY(EditAnywhere, Category="Wall")
+	FVictoriaWallErosionSettings Drywall;
+
+	UPROPERTY(EditAnywhere, Category="Wall")
+	FVictoriaWallErosionSettings Timber = {.7f, 1.8f, .05f, 1.f, 1.875f};
+
+	UPROPERTY(EditAnywhere, Category="Wall")
+	FVictoriaWallErosionSettings Masonry = {1.f, 2.f, .08f, .6f, 1.3125f};
+
+	UPROPERTY(EditAnywhere, Category="Wall", meta=(ClampMin="0", ClampMax="64"))
+	int32 MaxDetachedPiecesPerLayer = 32;
+
+	UPROPERTY(EditAnywhere, Category="Wall", meta=(ClampMin="0", ClampMax="15"))
+	float MaxDetachedExtent = 12.f;
+
+	UPROPERTY(EditAnywhere, Category="Wall", meta=(ClampMin="0.1", ClampMax="3"))
+	float DetachedSeconds = 2.5f;
+
+	UPROPERTY(EditAnywhere, Category="Wall", meta=(ClampMin="12", ClampMax="100000"))
+	int32 MaxResultTriangles = 60000;
+
+	UPROPERTY(EditAnywhere, Category="Wall", meta=(ClampMin="0.02", ClampMax="0.5"))
+	float UpdateSeconds = .05f;
 };
 
 UCLASS(BlueprintType)
@@ -42,10 +126,13 @@ public:
 	FVictoriaShotSettings Rifle;
 
 	UPROPERTY(EditAnywhere, Category="Shot")
-	FVictoriaShotSettings Pistol = {21.f, 15.f};
+	FVictoriaShotSettings Pistol = {21.f, 15.f, .45f};
 
 	UPROPERTY(EditAnywhere, Category="Shot")
-	FVictoriaShotSettings Shotgun = {16.f, 55.f};
+	FVictoriaShotSettings Shotgun = {16.f, 55.f, .3f};
+
+	UPROPERTY(EditAnywhere, Category="Wall")
+	FVictoriaWallSettings Wall;
 
 	UPROPERTY(EditAnywhere, Category="Shot", meta=(ClampMin="0", ClampMax="8"))
 	int32 MaxLayers = 3;
@@ -72,6 +159,16 @@ public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	const UVictoriaBallisticSettings& GetSettings() const;
 	float Resistance(const FHitResult& Hit, bool bDoor, bool& bWood) const;
+	EPhysicalSurface Surface(const FHitResult& Hit, bool bDoor = false) const;
+	bool ReserveWallLayer(UStaticMeshComponent* Mesh);
+	void ReleaseWallLayer(UStaticMeshComponent* Mesh);
+	bool BeginWallCut();
+	void EndWallCut();
+	bool CanSpawnWallChip();
+	void AddWallChip(AActor* Actor);
+	void AddWallImpact(UDecalComponent* Mark);
+
+	int32 ActiveWallCuts = 0;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UStaticMesh> WoodChip;
@@ -79,7 +176,14 @@ public:
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInterface> ChipMaterial;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> ImpactDecal;
+
 private:
+	TArray<TWeakObjectPtr<UStaticMeshComponent>> WallLayers;
+	TArray<TWeakObjectPtr<AActor>> WallChips;
+	TArray<TWeakObjectPtr<UDecalComponent>> WallMarks;
+
 	UPROPERTY()
 	TObjectPtr<UVictoriaBallisticSettings> Settings;
 };

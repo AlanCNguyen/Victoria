@@ -282,5 +282,148 @@ no findings. Packaged performance and clean-clone restoration are not tested.
   Furniture packs. Each generated prop stays, hidden, as the collision and
   surface proxy, so reverting means showing it again and deleting the tagged actor.
 
-Still project-made: washstand, bench, carpet, panelling, lobby and bath shells,
-drapes, sash, Hub drapes, lights and doors. No owned pack has a matching model.
+That pass retained the project washstand, bench, carpet, panelling, lobby and
+bath shells, drapes, sash, lights and doors. The replacement pass below
+supersedes the washstand, bench and guest-room drape entries.
+
+## Fab replacement pass - 2026-12-29
+
+Scope: Pinecrest Motel only, Win64, fixed furnishings viewed from arm's length,
+nine guest rooms (101-109), plus the office/lobby curtains. Owner: Alan Nguyen;
+implementation/review: Devin.
+Skills: `asset-work`, `map-work`, `doors`. Requirements: Asset Creation,
+Asset Acceptance, Map and Environment Gameplay Standards. No runtime code,
+door geometry, camera preset, safe-room trigger or inventory changes.
+
+### Sources and restoration
+
+| Source / creator / license | Selected local source and use |
+| --- | --- |
+| [Curtain Pack Vol. 602](https://www.fab.com/listings/6206beac-e80a-4f06-baf2-3211c89ad30b), interior model studio, owned Fab Standard | `Curtain Pack Vol. 602-6206beac/10_7785/curtain-243977_red.blend`; open plaid pair, 34,230 source triangles, 1K maps. Uniform 1.55 fitting baked into a project copy: about 212 x 23 x 232.5 cm. Top at 238.2 cm, bottom above floor, centered at room window X and Y=-55 to clear the blinds. |
+| [Modern Rectangular Bathroom Sink with Chrome Faucet Set](https://www.fab.com/listings/295a050e-9c72-47cb-bae7-a93d7c119069), dimension Dazzle, CC BY 4.0 | `Modern Rectangular Bathroom Sink with Chrome Faucet Set-295a050e/fbx.glb`; four mesh parts combined, about 25,260 triangles, 55 x 42 cm basin. Owner approved acquisition. Attribution and modification notice in `Content/Legal/ThirdPartyNotices.txt`; `Legal` is staged as non-UFS content by `DefaultGame.ini`. |
+| [Cream Upholstered Bench with Pale Frame](https://www.fab.com/listings/1bc941b6-ff14-49d7-8d4d-a03c16203518), Nass Creativity, owner-acquired Fab Standard | `Cream Upholstered Bench with Pale Frame-1bc941b6/model.glb`; 1,840 triangles. Source measures 300 x 89 x 95 cm, so a uniform .5 correction is baked into a copy: 150 x 44 x 47.5 cm. |
+| Free Furniture Pack, Next Level 3D, existing Fab Standard dependency above | `SM_Commode`, uniformly .78 and rotated into the established furniture convention, supplies the wooden washstand base; `SM_Classic_Picture` supplies the mirror frame. Source originals are unchanged. |
+
+Local download paths in the table are relative to
+`%LOCALAPPDATA%/com.epicgames.eglv2/FabLibrary/`. Keep source downloads and all
+vendor-derived packages under the already-ignored `Content/Env/Pinecrest/Hub/Vendor`.
+The sink and bench GLBs actually contain 4K maps, with no lower GLB tier offered;
+`Tools/PinecrestFabSources.py` reduces these to 2K before Unreal import. It
+runs in Blender 4.5 LTS with auto-execution disabled, preserves original files,
+and exports `Saved/Front/Pinecrest_Fab{Curtain,Sink,Bench}.glb`.
+
+`Tools/PinecrestReplacements.py` imports those GLBs under
+`/Game/Env/Pinecrest/Hub/Vendor/Replacement{Curtain,Sink,Bench}` and builds
+`Vendor/Meshes/SM_Hub_Fab{Sink,Vanity,Mirror,Bench}`. Base color is sRGB/default;
+normals are linear/normal compression with green flipped for DirectX. Packed
+maps are linear/masks: curtain RGB = occlusion/roughness/metallic; sink and
+bench G/B = roughness/metallic (unused R is not assumed to be AO). These settings
+are reapplied by the script. Dependency validation found sRGB enabled on the
+source pack's `T_Wood_R`, connected to `M_Commode` roughness. The new vanity uses
+local copies `Vendor/Textures/T_Hub_FabVanity_R` (linear/masks) and
+`Vendor/Materials/M_Hub_FabVanity` (matching masks sampler and WoodHard finish),
+not the faulty vendor connection. `vanity_finish()` reapplies this correction;
+the original pack remains unchanged. Curtain imports use an opaque, two-sided local
+material override because their exported blend material is incompatible with
+Nanite; no shared engine/importer material is edited.
+
+Run Blender conversion, then the replacement script with `-HubRestoreFab` in a
+commandlet **before loading Pinecrest**. That mode saves only the ignored source
+and derived packages, not the map. `PinecrestFront.py` restores these assets
+before map loading and reapplies the placements after its other furnishing
+steps. To reapply only this pass in an existing loaded editor outside PIE:
+
+```python
+import runpy, unreal
+from pathlib import Path
+swap = runpy.run_path(str(Path(unreal.Paths.project_dir()) / 'Tools/PinecrestReplacements.py'))
+swap['build']()
+```
+
+Use `build(reimport=True)` after deliberately regenerating the GLBs. Existing
+derived mesh caches follow the furniture helpers; geometry changes to those
+caches need an explicit reviewed rebuild. Headless restoration saves the material
+graphs without forced preview compilation; shaders compile when loaded with a
+renderer or cooked. See `Restore.md` for complete commands.
+Clean-clone restoration remains untested.
+
+### Replacement coverage
+
+| Item | Disposition |
+| --- | --- |
+| Nine `SM_Hub_PleatedDrapes` and two office/lobby `SM_Pinecrest_Drapes` placements | Replaced by eleven Fab open curtain pairs. Decorative, noncolliding Fabric; actor scale 1.0. Existing sash, slats and pane remain separate. |
+| Nine `SM_Hub_Bench` placements | Replaced by the Fab bench copy at scale 1.0. Existing impact-surface actor references are preserved. Collision fits the seat, feet, stretcher and four angled struts, leaving the space below the seat open; WoodHard core. |
+| Nine `SM_Apt_Washstand` placements | Replaced by three fixed impact-surface actors per room: wooden cabinet, ceramic basin/taps and framed mirror. Old actor identities remain as empty regeneration anchors with mesh and collision removed, not hidden oversized colliders. New bodies use WoodHard/Ceramic/Glass and fitted collision, including the basin recess. |
+| Beds, lamps, books, desk, chair, dresser, sofas, toilet, rugs and previous front imports | Retained where already Fab-sourced/derived; a project-owned mesh name alone is not evidence of custom art. Legacy hidden collision proxies from the preceding pass have not received a full refit audit here. |
+| Alarm and wall clocks under `Apartment/Salvage` | Retained: existing Poly Haven scan assets, not custom models. Source links are in `ApartmentAssets.md`. |
+| Fitted building shell, bath partitions, floor/ceiling/roof modules, panelling, window sash/blinds, bespoke light housings and sign lettering | Retained: reference-specific geometry and gameplay openings, generally already using Fab scan finishes. The marketplace PSX Motel Modular Kit is deliberately low-poly/stylized; Two-Storey Motel has the wrong form and procedural 256-512px finishes; the palette-based Motel Pack does not meet the realistic underlying-art requirement. None is a drop-in improvement for this reference. |
+| Meter and small bespoke exterior details | Retained. Owned Electricity Meter was evaluated but does not match the American installation; no new dependency is introduced. Scanned fence runs are already Fab-derived, not custom placeholder fencing. |
+| Playable door leaves and hardware | Retained; no approved, fitted replacement was selected. Native hinges, contacts, damage and cooked cuts remain intact. Final entry-to-bath routes pass in all nine rooms. The earlier hinge-pin regression passed in a fresh editor after a full native rebuild during wall-system verification; complete map acceptance still requires the remaining checks below. |
+
+### Acceptance record
+
+Environment profile; fixed fixtures and decorative cloth; nine washstand and
+bench sets, eleven curtain pairs. Actor scale 1.0, centimeters/Z-up, realistic
+art viewed through the cel feed.
+No new loose props, electronics, faucet interaction or fracture behavior is
+implied. Original vendor sources and the old project meshes are not deleted.
+
+Final saved-content command:
+`Tools\ValidateAssets.bat /Game/Env/Pinecrest/Hub/Vendor environment /Game/Maps/PinecrestMotel vendor`.
+Result: 55 assets, zero errors, nine channel reviews. The commandlet's loaded
+actor counts are zero for World Partition; the separate pinned editor audit
+below is the level check, not that empty commandlet scan.
+
+External runtime dependencies of the five placed replacement mesh variants
+were traversed recursively and checked with the validator's `general` profile:
+24 packages, zero errors and four channel reviews. Source-only original
+`M_Commode`/`T_Wood_R` retains its vendor sRGB error; the placed vanity instead
+references the corrected local copy described above. This is not a claim that
+the entire original furniture pack passes validation.
+
+Channel review dispositions:
+- Imported curtain, sink and bench: the nine flagged maps use the color,
+  normal and packed-map settings recorded above; source dimensions are at
+  most 2K. Their vendor filenames do not use the validator's suffix convention.
+- External `T_Classic_Picture_A` and the two Megascans `_B` maps are base color:
+  sRGB on/default compression, at most 2K. `T_Classic_Picture_n` is linear
+  normal-map compression at 2K. Native `T_Classic_Picture_M_R_AO` is linear;
+  its material reads G for roughness and B for AO, with metallic unconnected.
+
+| Acceptance check | Final result / evidence |
+| --- | --- |
+| Naming, location and dependencies | Passed scoped validator checks above. Restricted art stays ignored; original assets are not bulk-renamed or deleted. |
+| Scale, orientation, pivots and placement | Passed placement counts: 11 curtains, 9 benches, 9 empty washstand anchors and 27 visible fixture actors. All selected actors are at unit scale. Repeated script runs preserve these counts. UV padding, mip-distance review and true reimport stability are not run. |
+| PBR and feed appearance | Passed documented settings checks and cel-feed spot checks of the changed rooms and office window. Full art-lead approval is not run. Local vanity roughness correction is isolated from vendor originals. |
+| Nanite and performance | Passed scoped static-mesh/Nanite checks. Target-hardware profiling, HLODs and packaged streaming/performance are not run; no performance acceptance is inferred from counts or Apartment burst timings. |
+| Physical finishes and collision | Passed pinned surface audit: 30 assignments, 20 doors, 45 loose props, no findings. New fixture bodies are Ceramic/WoodHard/Glass; cloth is intentionally noncolliding Fabric dressing. Fine-grained impact, penetration, cover and decal checks on the new fixtures are not run. |
+| Player access | Passed real W-input fixture and bench approaches in all nine guest rooms. Passed fresh-PIE exterior-entry-to-bath routes in 101-109, using F in reach and physical pushing through both doors; no forced door states or collision disabling. Whole-map return walks/recordings and NPC navigation checks are not run. |
+| Door interactions | Passed dedicated Apartment `CheckDoorInteraction.py -DoorPIE`, with audio enabled: `DOOR TEST PASS`. This does not substitute for damage/destruction checks. |
+| Door burst / damage regression | **Passed on fresh rebuild, 2026-12-29**: `CheckBallistics.py -BallisticsPIE -DoorBurst` logged `BALLISTICS TEST PASS` in `WallDamageDoorBaseline.log` and again in `WallDamageBallisticsFinal.log`. The earlier `PinecrestBallisticsAudio.log` failure (`AssertionError: pins moved`, reproduced with audio/throttling corrected) remains historical evidence. Neither its assertions nor hinge interaction code was changed; the exact cause of the earlier failure is not proven. |
+| Mass, simulation, fracture and cleanup | N/A for this fixed-furnishing/cloth pass; no new simulated or breakable props. Existing 45 loose props are retained, not re-certified. |
+| Audio | New operating sounds N/A: no operable faucet/curtain/electronic feature is added. Impact audio and whole-map footstep coverage are not run. |
+| Rigging, equip states and runtime build | N/A: no rig, weapon, inventory or C++ changes. Python syntax checks passed for both replacement scripts and `PinecrestFront.py`. |
+| Restoration and distribution | Passed headless restore against the existing asset cache and a fresh-process check that `Legal` is in packaging settings and its attribution file exists. Fresh-clone restoration, a new packaged smoke test and inspection of staged build files are not run. |
+
+Reproduction details: start fresh Pinecrest PIE, load the replacement script
+with `runpy.run_path`, then await `walk_route(n)` for 101-109; the test walks
+into hand reach before pressing F. `walk_fixture(n)` and
+`walk_fixture(n, bench=True)` test the changed fixture approaches. Earlier
+entry/bath failures came from pressing F too far away and did not count as
+passes; the final complete runs above passed after correcting that approach.
+Do not substitute the `bOpen` flag before physical pushing for a route test.
+
+Transient reports/logs are under `Saved/AssetValidation.json`,
+`Saved/SurfaceAudit.json`, `Saved/PinecrestDependencyValidation.json`, and
+`Saved/Logs/Pinecrest{DoorInteractionAudio,BallisticsAudio,RestoreCheckComplete}.log`.
+The counts, review dispositions and original failure are preserved here
+because Saved is not committed. Subsequent full-build wall-system regression
+runs also logged `DOOR TEST PASS` in `WallDamageDoorInteraction.log`. Its second
+concurrent editor could not bind MCP port 8000, as expected; that is not a door
+failure. These Apartment checks do not re-certify all motel fixture impacts.
+
+Decision: **pending**. The hinge-pin check now passes on the fresh native build;
+legacy proxy refitting, full gameplay/art review, clean-clone restoration and
+packaged motel checks remain unverified. The separate cooked WallDamage scene
+smoke test is not a packaged motel acceptance test. No owner exception or full
+map acceptance is claimed.

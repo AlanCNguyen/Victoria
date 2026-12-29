@@ -1,6 +1,7 @@
 #include "VictoriaSurfaces.h"
 
 #include "Components/StaticMeshComponent.h"
+#include "Components/DecalComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
@@ -78,6 +79,8 @@ void UVictoriaSurfaces::Initialize(FSubsystemCollectionBase& Collection)
 	if (!GetWorld()->IsGameWorld()) return;
 	WoodChip = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Apartment/SM_Apt_Chip.SM_Apt_Chip"));
 	ChipMaterial = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Apartment/M_Apt_Oak.M_Apt_Oak"));
+	ImpactDecal = LoadObject<UMaterialInterface>(nullptr,
+		TEXT("/Game/BodycamFPSKIT/ParticleEffects/Materials/M_Impact_Decal.M_Impact_Decal"));
 	Settings = LoadObject<UVictoriaBallisticSettings>(nullptr, TEXT("/Game/Gameplay/Surfaces/DA_Ballistics.DA_Ballistics"));
 	if (!Settings || !Settings->Surfaces)
 		UE_LOG(LogTemp, Warning, TEXT("Victoria: incomplete surface tuning; using built-in defaults. Run InstallSurfaces.py."));
@@ -99,4 +102,60 @@ float UVictoriaSurfaces::Resistance(const FHitResult& Hit, bool bDoor, bool& bWo
 	const auto* Table = GetSettings().Surfaces.Get();
 	if (!Table) Table = GetDefault<UVictoriaSurfaceProperties>();
 	return Table->Resistance.FindRef(Type);
+}
+
+EPhysicalSurface UVictoriaSurfaces::Surface(const FHitResult& Hit, bool bDoor) const
+{
+	auto* Mesh = Cast<UStaticMeshComponent>(Hit.GetComponent());
+	return Mesh && Mesh->GetStaticMesh() ? ResolveSurface(Mesh, Hit, bDoor) : SurfaceType_Default;
+}
+
+bool UVictoriaSurfaces::ReserveWallLayer(UStaticMeshComponent* Mesh)
+{
+	WallLayers.RemoveAllSwap([](const auto& Layer) { return !Layer.IsValid(); });
+	if (WallLayers.Contains(Mesh)) return true;
+	if (WallLayers.Num() >= FMath::Clamp(GetSettings().Wall.MaxModifiedLayers, 0, 128)) return false;
+	WallLayers.Add(Mesh);
+	return true;
+}
+
+void UVictoriaSurfaces::ReleaseWallLayer(UStaticMeshComponent* Mesh)
+{
+	WallLayers.Remove(Mesh);
+}
+
+bool UVictoriaSurfaces::BeginWallCut()
+{
+	if (ActiveWallCuts >= FMath::Clamp(GetSettings().Wall.MaxConcurrentCuts, 1, 4)) return false;
+	++ActiveWallCuts;
+	return true;
+}
+
+void UVictoriaSurfaces::EndWallCut()
+{
+	ActiveWallCuts = FMath::Max(0, ActiveWallCuts - 1);
+}
+
+bool UVictoriaSurfaces::CanSpawnWallChip()
+{
+	WallChips.RemoveAllSwap([](const auto& Piece) { return !Piece.IsValid(); });
+	return WallChips.Num() < FMath::Clamp(GetSettings().Wall.MaxActiveChips, 0, 128);
+}
+
+void UVictoriaSurfaces::AddWallChip(AActor* Actor)
+{
+	WallChips.Add(Actor);
+}
+
+void UVictoriaSurfaces::AddWallImpact(UDecalComponent* Mark)
+{
+	WallMarks.RemoveAllSwap([](const auto& Old) { return !Old.IsValid(); });
+	const int32 Limit = FMath::Clamp(GetSettings().Wall.MaxWorldImpactMarks, 0, 512);
+	while (!WallMarks.IsEmpty() && WallMarks.Num() >= Limit)
+	{
+		if (WallMarks[0].IsValid()) WallMarks[0]->DestroyComponent();
+		WallMarks.RemoveAt(0);
+	}
+	if (Limit) WallMarks.Add(Mark);
+	else Mark->DestroyComponent();
 }

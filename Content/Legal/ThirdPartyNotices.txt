@@ -1,0 +1,11 @@
+Victoria - Third-party asset attribution
+
+Modern Rectangular Bathroom Sink with Chrome Faucet Set
+Creator: dimension Dazzle
+Source: https://www.fab.com/listings/295a050e-9c72-47cb-bae7-a93d7c119069
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+License text and summary: https://creativecommons.org/licenses/by/4.0/
+Changes in Victoria: mesh parts combined, origin and orientation adjusted,
+source textures reduced from 4096 to 2048 pixels, and collision/physical
+surface settings added for the Pinecrest Motel bathroom fixtures.
+No endorsement by the original creator is implied.

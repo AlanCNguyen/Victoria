@@ -106,7 +106,390 @@ Damage is local to each door instance. A latch hit releases the door for
 push-through. Destroying any two distinct hinges drops the leaf as temporary
 nonblocking debris and removes interaction. Penetrating panel hits bore
 visible holes along the shot path without weakening the hinges. The jamb
-stays in place. Walls get impact marks, not traversable holes.
+stays in place. Prepared walls can opt into `UVictoriaWallDamage` for local
+non-traversable openings and short-lived physics fragments. Layers remain
+independent. Completed verified wall openings cost no penetration resistance;
+uncut layers and backing retain their normal costs. Original Pawn/Visibility
+collision is retained. Door-cut penetration costs are unchanged. See localized
+wall damage in Environment Gameplay Standards and the `map-work` procedure.
+
+Wall integration is opt-in, not an automatic conversion of existing maps.
+`AVictoriaDamageableWall` supplies a facing, optional Backing/Framing components
+and one shared damage component. Other assemblies can use `UVictoriaWallDamage`
+with an explicit `LayerComponents` allowlist. The initial cutter accepts unit-scale,
+closed planar layers with one fitted box each and CPU-readable fallback geometry;
+split compound room shells before enabling it. Drywall, plaster and soft/hard
+wood support openings; concrete/brick develop shallow capped craters and shed
+surface fragments without becoming penetrable. Other materials and Bulletproof
+cases retain the existing cover policy. The central stud in the specimen is
+aligned with the spawn-facing aim line so facing erosion can reveal it.
+
+`DA_Ballistics.Wall` owns budgets. `MaxCutsPerLayer` limits **individual puncture
+regions**, not lifetime bullet hits: 128 per layer, 32 modified layers and two jobs
+per world, 50,000 source / 60,000 result triangles. Existing rims can still grow
+modestly at the count limit; isolated new impacts fall back to ordinary feedback.
+Spaced punctures retain their centres and intervening material. Their actual cuts
+can overlap, but there is no enclosing-circle replacement of the whole cluster. A dirty
+flag coalesces requests with a 0.05-second initial update interval. Each worker
+converts/welds the CPU-readable source only for the first successful snapshot.
+Later jobs clone the immutable completed mesh and subtract only new or enlarged
+cuts; unchanged punctures are not replayed. This preserves old holes and already
+released islands, rather than regenerating cover from pristine art. Each job
+creates closed differences with bore interiors/crater floors. Boolean weld
+failures get at most two retries on the same cutter with 0.1×/10× snap tolerance,
+without short-edge collapse or edge simplification. Every attempt is counted;
+failed/open/over-budget results still retain the previous visual/query snapshot.
+A cached mesh AABB tree verifies actual bullet clearance, including merged voids;
+region envelopes alone never grant passage. Facing, backing and studs are queried
+independently. A shot through empty air does not erode surrounding material.
+
+| Erosion profile | Base influence | Base maximum radius | Base squared-radius growth | RadiusScale | Effective maximum radius | Maximum depth |
+| --- | --- | --- | --- | --- | --- | --- |
+| Drywall/plaster | 1 cm | 2.5 cm | 0.12 cm² | 2.4 | 6 cm | 1.5 cm |
+| Soft/hard timber | 0.7 cm | 1.8 cm | 0.05 cm² | 1.875 | 3.375 cm | 1 cm |
+| Concrete/brick | 1 cm | 2 cm | 0.08 cm² | 1.3125 | 2.625 cm | 0.6 cm |
+
+`RadiusScale` is local wall-presentation tuning, not weapon energy. It multiplies
+initial shot radius, influence and maximum radius; squared-radius growth follows
+the scaled shot radius. Depth and depth-growth rate remain unchanged. Effective
+maximum widths are 37.5% of the earlier large-hole profile (16/9/7 cm radii),
+interpreting the user's 35–40% request as linear size, not area. An initial
+rifle-scale plaster puncture is now nominally 1.8 cm radius instead of 0.75 cm;
+actual edges additionally reflect the unchanged taper, roughness and timber stretch.
+
+Growth includes the immediately struck rim but is capped per puncture. Timber
+bores retain an elongated 1.5:1/1.5 cross-section. Rims use a sixteen-point
+irregular profile (up to 16% outward chipping), seeded from the fixed entry point
+and retained as each puncture grows, with flat interior normals for broken edges.
+Every original puncture remains in the snapshot; none is replaced by a large
+circle enclosing its neighbours. Door cutters and weapon damage values are
+unchanged; the wall profiles in the shared tuning asset are revised.
+Stopped-round depth additionally clamps to
+20% of that impact face's box thickness, preserving a solid core. This is a
+bounded gameplay erosion model, not a calibrated fracture/structural simulation.
+Limits remain 48 world / 12 assembly fragments with a one-second life, and 256
+world / 48 assembly impact marks. A fully severed small drywall/plaster facing
+island is removed by connected-triangle analysis after cuts, never by their
+bounding circles. Components reaching the original panel's in-plane perimeter
+stay supported; framing, timber and solid masonry do not opt into this shedding.
+Accepted islands have at most 12 cm bounds half-extent (hard clamp 15 cm), 2,048
+triangles each and 128 retained released-gap descriptors per layer; over-budget geometry retains the
+previous snapshot. Larger disconnected pieces remain cover, not a collapse pass.
+The completed mesh/query includes the released gap, with independent backing
+still authoritative. Clearance records include detached gaps in addition to the
+bounded requested punctures; their counts are not literal bullet counts.
+
+Up to 32 release bounds per layer deduplicate falling pieces over the actor's
+lifetime. They use the actual material-preserving mesh over a simple physics-only
+box, shed just outward of the retained collider to avoid starting inside it, and
+fall under gravity. The 2.5-second bodies share the 48 world / 12 assembly debris
+budget, prefer evicting an ordinary chip, and ignore players and queries. At a
+release/body limit the detached visual is culled without adding physics bodies.
+Reset destroys them; there is no persistent debris or recursive fracture.
+`Tools/BuildWallDamage.py -WallDamageTuning` restores only the revised wall
+profiles/release values in `DA_Ballistics`; the full builder calls it as well.
+Overlapping marks coalesce. Shot-family `WallHoleRadius`
+is presentation tuning, not an ammunition-energy simulation; the existing
+rifle/pistol/shotgun classification and damage budgets remain authoritative.
+Damage is transient for the loaded actor, including marks and fragments.
+Reset/stream-out/restart restores the source, not a persistent destruction save.
+
+For the reproducible specimen, restore Pinecrest's existing Fab-backed Cream
+paint and Walnut finish and the Apartment chip source, then run
+`Tools/BuildWallDamage.py` with `-BuildWallDamage` in a dedicated Python
+commandlet. It creates `/Game/Maps/WallDamage`, `/Game/Env/WallDamage` and the
+shared `/Game/Gameplay/Surfaces/Meshes/SM_Surface_Chip`. Fitted test boxes are
+project-authored functional geometry using existing Fab finishes; no vendor
+models are overwritten. The health target is a fixed test fixture using the
+shared health component, not a new NPC or health implementation.
+
+Run `Tools/CheckWallDamage.py` on that map with `-WallDamagePIE` in a dedicated
+editor. The test ends its own session and logs `WALL DAMAGE TEST PASS` only on
+success. It does not establish acceptance for every weapon or a motel retrofit.
+
+**Incremental wall optimization, 2026-12-29.** Author: Devin; owner/reviewer
+approval pending. Current demo:
+`Builds/WallIncrementalSmoke/Windows/Victoria.exe /Game/Maps/WallDamage`.
+Only project runtime code, tests, shared wall tuning and documentation change;
+existing Fab finishes, source art, jagged size calibration, damage/penetration
+values, collision, backing/framing and fragment budgets are retained.
+
+Completed meshes now carry their applied-cut state and bounded released-gap
+history. New jobs clone committed geometry, subtract only pending changes and
+publish the visual, query, cut state and clearance together. Source conversion/
+welding happens once per successful layer lifetime. Render-mesh copying also
+runs on the worker; game-thread publication moves that prepared mesh. Prior
+geometry remains immutable during a job, including numeric retries/failures.
+Reset/source guards still invalidate stale work. `GetWorkStats` exposes actual
+jobs, booleans, retries, conversions, failures, last committed triangles and
+worker total/maximum milliseconds, reset with damage.
+
+Reproduce in a dedicated WallDamage editor with
+`Tools/CheckWallDamage.py -WallDamagePIE -WallPerf -WallIncremental` (flags on the
+editor command line, script through ExecCmds as above). Each isolated shot waits
+for completion; every hole is independently checked against render triangles
+and completed bullet traversal. Benchmark validation is cached/outside update
+elapsed time, and a tick separates it from burst-frame sampling.
+
+| Run | Booleans (including retries) | Retries | Source conversions | Triangles | Worker total / max ms |
+| --- | --- | --- | --- | --- | --- |
+| Previous 16-hole replay baseline | 136 | 0 | 16 | 2,124 | 278.364 / 35.146 |
+| Incremental 16 holes | 16 | 0 | 1 | 2,124 | 39.194 / 3.383 |
+| Incremental 64 holes | 65 | 1 | 1 | 9,006 | 443.958 / 12.813 |
+| Incremental 128 holes | 130 | 2 | 1 | 18,604 | 1,603.482 / 37.194 |
+
+Baseline: `WallIncrementalBaseline16.log`; final: `WallIncrementalVerified.log`.
+The previous 64-hole grid also reproduced a boolean-weld stall after 24 completed
+holes (`WallIncrementalBaseline.log`), so no successful 64-hole baseline timing
+is claimed. Retaining short edges alone did not fix it; bounded same-cutter snap
+precision retries let all 64/128 complete. Final grid jobs had zero failures.
+The old worker timer excludes the old game-thread render copy; the new timer
+includes worker-side copy preparation. These are development-machine observations,
+not an isolated target-hardware benchmark or an FPS guarantee.
+
+- **Passed:** final editor/game builds; full wall suite, including failure then
+  recovery without marking rejected cuts committed, preserved old holes/released
+  gaps, size/jaggedness, both faces, live rifle/pellet/timber/oblique fire, hard
+  cover, independent backing/framing, island gravity/deduplication/expiry,
+  bounded work/debris and pending-work reset. Final close-up feed inspection:
+  `Saved/Screenshots/WindowsEditor/WallBalancedReview00010.png`. The 129th isolated region was
+  rejected at capacity without bypassing intact geometry.
+- **Passed:** 160-call burst avg/max 0.120/3.493 ms; editor frame avg/max
+  8.43/11.28 ms including delayed updates over 3.19 seconds. Old demo windows
+  remained open; not production performance acceptance.
+- **Passed:** unchanged Apartment `BALLISTICS TEST PASS` and `DOOR TEST PASS`
+  in `WallIncrementalBallistics.log` / `WallIncrementalInteraction.log`.
+- **Passed:** saved `DA_Ballistics`, general profile, WallDamage map: one asset,
+  zero errors/reviews. Restore settings through `BuildWallDamage.py
+  -WallDamageTuning`, including the new 128-region allowance. Original mesh/finish
+  validation and provenance are unchanged; no new art/rig/animation work (N/A).
+- **Passed:** fresh Win64 Development cook/IoStore stage with zero errors and
+  49 vendor-pose/virtual-texture warnings. Use the RunUAT invocation below with
+  `WallIncrementalCook/Windows` and `WallIncrementalSmoke`. Older packages remain.
+- **Not implemented:** internal tiling or aggressive geometry simplification.
+  The measured incremental pass supports the higher specimen capacity without
+  those changes; complex/high-triangle or very large walls need profiling before
+  extending this conclusion. Regions are still bounded, not unlimited holes.
+- **Not run:** new-package startup/live fire (live fire previously deferred),
+  full weapon/material matrix, WP reload, clean-clone restoration, motel package
+  acceptance and target-hardware profiling. No Pinecrest-wide retrofit or
+  persistent/structural destruction is claimed.
+
+**Historical middle-size calibration, 2026-12-29.** Author: Devin; owner/reviewer approval
+pending. Requested 35–40% of the earlier large-hole size is calibrated as
+**37.5% linear width**, not area: effective base radii are 6/3.375/2.625 cm
+for plaster/timber/masonry. Initial plaster punctures are 2.4× the previous
+small-puncture release. Shared weapon energy, penetration costs, depth limits,
+backing/framing independence and debris budgets are unchanged. No new art or
+vendor changes; regeneration updates only the existing wall tuning asset.
+
+- **Passed:** baseline physical-radius regression rejects the previous build
+  (0.893 cm measured rim maximum, `WallBalancedBaseline.log`). Final full
+  `WallBalancedVerified.log` reaches `WALL DAMAGE TEST PASS`, including geometric
+  puncture size, all three 35–40% profile calibrations, jagged rims, separated
+  punctures/retained bridges, air shots, growth/budget rejection, independent
+  backing, target damage, hard cover, rifle/pellet/timber/oblique cases, burst,
+  reset, detached-centre gravity, no duplicate release and expiry.
+- Ring/spacing specimens scale to the new dimensions, without removing their
+  assertions or increasing detached-piece bounds. The larger test exposed a
+  failed/open boolean result. Disabling edge simplification did not fix it;
+  rim phase is now deterministically seeded per entry rather than using shared
+  angular spokes. This keeps growth stable and the final ring test passes.
+  Failed/open/over-budget results still retain the previous mesh and cover.
+  The final burst still logs conservative geometry rejections; this is not a
+  claim of arbitrary-mesh boolean robustness or warning-free operation.
+- **Passed:** final editor/game builds, saved tuning validation (one asset,
+  zero errors/reviews), and close-up feed inspection in
+  `Saved/Screenshots/WindowsEditor/WallBalancedReview00002.png`.
+- **Passed:** unchanged Apartment ballistics/door/hinge/burst assertions,
+  `BALLISTICS TEST PASS` in `WallBalancedDoors.log`. Dedicated interaction
+  suite was not rerun because interaction code/assets are unchanged.
+- **Passed:** fresh Win64 Development cook/IoStore stage, zero errors and
+  49 vendor-pose/virtual-texture warnings. Current package:
+  `Builds/WallBalancedSmoke/Windows/Victoria.exe /Game/Maps/WallDamage`.
+  Restore with `BuildWallDamage.py -WallDamageTuning`; package using the RunUAT
+  invocation below with `WallBalancedCook/Windows` and `WallBalancedSmoke`.
+  Previous packages remain unchanged. New-package firing is not verified.
+- **Not run:** new-package startup/live fire (live fire previously user-deferred),
+  full weapon/material matrix, WP reload, persistent damage, clean-clone restore,
+  motel retrofit or target-hardware certification. Owner appearance approval
+  remains pending; a numerical width target is not visual approval.
+
+**Historical restrained puncture/island revision, 2026-12-29.** Author: Devin; owner/reviewer
+approval pending. The user's reference changes the earlier broad-erosion target:
+spaced impacts retain smaller separate holes and unhit bridges, while genuinely
+severed small facing centres fall. Previous broad-cavity tests below are historical,
+not the current appearance contract. Same specimen and Fab finishes; only project
+code/tests/tuning/docs change. No new sourced art, vendor edits, rigs or animations.
+
+- **Passed:** the new spaced-puncture regression fails the previous build
+  (`WallPuncturesBaseline.log`); revised full wall suite passes
+  (`WallPuncturesVerified.log`). It checks jagged rims, air-only shots, independent
+  layers, small separate holes/retained bridges, modest growth at capacity,
+  rejection of an over-budget update without changing mesh/query, through-hole
+  target damage, hard-cover crater floors, live rifle, pellets, timber/oblique
+  fire, sustained fire and pending-work reset.
+- **Passed:** partly cut ring remains connected; completing cuts releases its
+  small centre, clears only the facing query, keeps steel backing intact,
+  produces physics-only actual-mesh debris that falls, never releases it twice
+  after another snapshot, and expires without restoring removed cover.
+- **Passed:** close-up feed inspection of the restrained punctures:
+  `Saved/Screenshots/WindowsEditor/WallPuncturesReview00000.png`.
+- **Review:** two expected twelve-triangle-budget rejection warnings plus one
+  intermediate overlapping-ring boolean rejection. Previous mesh/cover was
+  retained, a later valid snapshot completed the ring, and all assertions passed;
+  not claimed warning-free geometry processing.
+- **Passed:** final editor and Win64 Development builds, including source
+  physical-material inheritance on falling bodies, followed by the full wall
+  rerun above. `WallPuncturesDoors.log` reached `BALLISTICS TEST PASS` with
+  unchanged Apartment door/hinge/burst assertions. Dedicated interaction suite
+  was **not rerun**; no door interaction code or assets changed.
+- **Passed:** saved `DA_Ballistics`, `general` profile with WallDamage map:
+  one asset, zero errors/reviews. Meshes/finishes are unchanged and retain prior
+  validation/provenance; this scan is not a runtime-fragment validation substitute.
+- **Passed:** fresh Win64 Development cook/IoStore stage, zero cook errors and
+  49 vendor-pose/virtual-texture warnings. Current package is
+  `Builds/WallPuncturesSmoke/Windows/Victoria.exe /Game/Maps/WallDamage`, built
+  with the RunUAT flags below using `WallPuncturesCook/Windows` and staging
+  directory `WallPuncturesSmoke`. Previous demo packages are retained unchanged.
+  New-package startup/firing are **not run**; build success is not a smoke pass.
+- Functional burst: 160 calls avg/max 0.176/4.208 ms, delayed editor frame
+  avg/max 12.35/36.06 ms over 3.35 seconds. Cook/old-demo activity was concurrent;
+  this is not an isolated performance comparison or target-hardware acceptance.
+- **Not run:** packaged live fire remains user-deferred, full art/material/load/
+  weapon matrix, larger piece shedding, hollow masonry, WP unload/reload, paused
+  in-flight teardown, clean-clone restoration and target-hardware certification.
+  No structural collapse, framing release or Pinecrest retrofit is accepted.
+
+**Historical jagged-rim follow-up, 2026-12-29.** Author: Devin; owner/reviewer approval
+pending. Then-current wall demo: `Builds/WallJaggedSmoke/Windows/Victoria.exe
+/Game/Maps/WallDamage`. The older WallErosionSmoke package remains unchanged.
+
+- **Passed:** new geometric rim-variation regression (the previous regular
+  cutter failed it), full `WALL DAMAGE TEST PASS` in `WallJaggedVerified.log`,
+  editor and Win64 Development game builds. Coverage includes stable air-only
+  shots, growing/combined regions, intact cover, both faces, oblique fire,
+  backing/stud independence, hard-cover crater floors, limits, cleanup and reset.
+  The combining test now targets intact material slightly above the old bridge;
+  the jagged outline already removed the old centre-line test point.
+- **Passed:** close-up cel-feed inspection of the uneven opening with backing
+  and stud retained (`Saved/Screenshots/WindowsEditor/WallJaggedReview00000.png`).
+  This is one specimen view, not a full art/material/weapon-matrix approval.
+- **Passed:** restaged updated native binary with existing unchanged cooked
+  content: RunUAT flags below with `-skipcook -nocleanstage`,
+  `WallErosionCook/Windows` and new staging directory `WallJaggedSmoke`. No fresh
+  content cook was needed for this C++/test/docs-only change; no saved art,
+  physical-material or collision assets were modified, so asset revalidation
+  is **N/A**. Door cutter/shared ballistics were untouched; their suites were
+  **not rerun** for this narrow wall-shape change.
+- Burst: call avg/max 0.175/4.517 ms, delayed editor frame avg/max 13.71/22.54 ms,
+  160 calls over 3.33 seconds. Existing demo and packaging activity make this
+  unsuitable for an isolated performance comparison or target-hardware pass.
+- **Not run:** new-package firing/startup smoke; prior user-deferred packaged
+  live-fire check remains pending. Streaming, clean-clone restore, broader
+  art/weapon coverage and target-hardware acceptance remain pending below.
+
+**Progressive erosion review, 2026-12-29.** Author: Devin; owner/reviewer approval
+pending. Same three-assembly Win64 specimen and existing Fab/source provenance
+as below; the stud moved onto the central aim line. No vendor packages or new
+weapon/health values changed. The original pinhole behavior failed the new
+nearby-hit regression (`WallErosionBaseline.log`). This review supersedes the
+perforation-only behavioral/performance claims below.
+
+- **Passed, final saved-source run:** `WallErosionVerified.log`: existing live-gun,
+  both-face, oblique, independent backing/stud, hard-cover and health assertions;
+  actual removed material between clustered hits, separate regions combining
+  without restoring previous holes, traversal through the combined cavity,
+  unchanged mesh after air-only shots, growth at region capacity, retained
+  geometry/cover after forced triangle-budget failure, shallow concrete floor
+  after repeated fire, debris expiry and pending-queue reset.
+- **Expected warnings:** two retained-geometry warnings from intentionally
+  lowering the result budget to twelve triangles; this is fail-closed evidence,
+  not unexplained mesh failures. No other geometry failures in that run.
+- **Performance:** 160 calls, call avg/max 0.132/3.578 ms; delayed editor frame
+  avg/max 8.41/13.52 ms, 3.19 seconds including settling. i9-14900KF, 1280×720
+  dedicated editor, foreground throttling off; not target-hardware certification.
+- **Passed:** final editor and Win64 Development game builds after conservative
+  polygon-enclosure hardening, which keeps merged regions from healing old edges.
+- **Passed:** unchanged Apartment interaction and ballistics/hinge/burst suites:
+  `DOOR TEST PASS` in `WallErosionDoor.log`, `BALLISTICS TEST PASS` in
+  `WallErosionBallistics.log`. Door delayed frame avg/max 14.22/24.71 ms with
+  packaging/game activity; not an isolated performance comparison.
+- **Passed:** eight saved specimen assets (`environment`, WallDamage map) and
+  one shared chip (`prop`, same map), zero errors/reviews, including surface
+  audits. Unchanged Fab finish dependencies retain the reviewed provenance,
+  validation and channel dispositions recorded below.
+- **Passed:** fresh Win64 cook/IoStore stage to `Builds/WallErosionSmoke/Windows`;
+  `/Game/Maps/WallDamage` loads and the first-person feed renders in the packaged
+  executable. **Not run / user-deferred:** packaged erosion/live-fire verification.
+  User cleared the initial firewall prompt, but desktop input did not reliably
+  fire the equipped weapon; user selected leaving that check pending. No cooked
+  damage-region update was logged, so map startup/rendering is not counted as
+  proof of cooked erosion. Live gun hook and erosion are verified in PIE only.
+  Cook had zero errors and 52 warnings (vendor pose assets and virtual-texture
+  downscale), not a
+  warning-free package. Reproduce with the RunUAT flags below, substituting
+  `WallErosionCook/Windows` and `WallErosionSmoke`; the old package is retained.
+- **Not run:** clean-clone restore, WP unload/reload, forcibly paused in-flight
+  worker teardown, full weapon/load/attachment and material matrix, whole-map
+  NPC navigation, art-lead review and target-hardware acceptance. No new rig,
+  animation or material/audio assets: those creation checks are **N/A**; existing
+  feed appearance and package behavior still require their scoped smoke check.
+
+Decision remains **pending production acceptance**, not a Pinecrest retrofit.
+
+**Historical perforation-only specimen acceptance, 2026-12-29.** The measurements
+below predate progressive erosion; they are not current erosion acceptance.
+Author: Devin; owner/reviewer
+approval pending. Scope: eight `/Game/Env/WallDamage` assets, the WallDamage map
+and one shared chip mesh. First-person/arm's-reach Win64 test kit with three
+assemblies, not a Pinecrest retrofit. Sources: existing Fab/Megascans Worn
+Painted Plaster and Walnut Veneer finishes (source records in
+`PinecrestMotel.md` / `PinecrestFinishes.py`), existing Apartment chip geometry,
+and project-authored fitted gameplay slabs. No new acquisition/license terms;
+prepared layered/collision geometry is the reason for custom functional boxes.
+Regenerate with the script above; vendor originals remain unchanged.
+
+| Acceptance check | Result / evidence |
+| --- | --- |
+| Naming, location, reusable parent, dependencies and staging references | **Passed** saved-content validators: eight environment assets and one shared prop, zero errors/reviews; surface audits included. No temporary download references. |
+| Scale, orientation, pivot, sockets, UVs, normals and reimport | **Passed** fitted, unit-scale generated slabs and both-face/oblique geometry tests. **N/A** sockets/third-party geometry reimport: unrigged generated kit. Full art/rebuild-diff review remains **not run**. |
+| PBR, compression, resolution, mips and feed appearance | Reused existing 2K Fab finishes; packaged first-person feed spot check **passed**. Full mip-distance/art-lead review **not run**. |
+| LODs/Nanite, shadows, streaming and performance | Scoped asset checks **passed**. Burst with delayed cuts: editor frame avg/max **10.43/20.69 ms**, synchronous call avg/max **0.145/4.236 ms**, 160 calls, **3.26 s** including settling. Development PC (i9-14900KF), another packaged game open; not isolated target-hardware performance acceptance. Full shadow/HLOD/streaming profiling **not run**. |
+| Physical core, collision, cover, traversal and navigation | **Passed** independent drywall/softwood/hardwood layers, solid same-actor backing and concrete cover; Pawn/Visibility responses unchanged. Visibility intentionally retains the original wall for conservative occlusion, while ballistics explicitly recognizes verified openings. Full NPC navigation and character walkthrough **not run**. |
+| Door reach, hardware, latch and two-hinge passage | **Passed** unchanged dedicated Apartment interaction suite: `DOOR TEST PASS` in `WallDamageDoorInteraction.log`. Not a new motel-wide certification. |
+| Door burst, panel/single-hinge survival, holes, fragments and hard cover | **Passed** original `CheckBallistics.py -BallisticsPIE -DoorBurst`: `BALLISTICS TEST PASS` in `WallDamageBallisticsFinal.log`; assertions/hinge interaction code unchanged. Earlier pins failure retained in motel history. |
+| Wall openings, overlap, backing, hard cover, bounds, cleanup and reset | **Passed** final `CheckWallDamage.py`: real gun hook, both faces, adjacent solid material, repeated/oblique shots, pellet mode, independent backing/framing, actual geometry and through-opening health damage, burst caps, async drain, debris expiry and reset; `WALL DAMAGE TEST PASS` in `WallDamageCheckFinal.log`. |
+| Mass, friction, restitution, rest, impact, fracture and cleanup | **Passed** small simulated, PhysicsOnly fragments and bounded expiry. No recursive fracture or player-blocking debris. Detailed rest/friction calibration **not run**. |
+| Footsteps, operation, impact/break audio or silence | Reuses kit shot/impact sounds; fragments intentionally have no independent impact audio. Material-wide audio/footstep review **not run**. |
+| Feature rig, animation, input, damage and packaged smoke | **N/A** new rigs/animations: none changed. **Passed** live Colt input, shared-health target and fresh editor/game builds. Cook/IoStore stage plus packaged live fire **passed**: `WallDamagePackaged.log` records completed cuts on both facing and Backing. Remaining weapon/attachment matrix **not run**. |
+| Streaming, persistence, restoration and distribution | Loaded-actor reset **passed**; save-game persistence intentionally unsupported. WP unload/reload and clean-clone restoration **not run**. Legal attribution file verified staged. Separate packaged motel smoke **not run**. |
+
+Dependency validation also covered 15 `/Game/Env/Pinecrest/Finishes` assets
+and the three textures in each of `Worn_Painted_Plaster_Wall_tlomdhrqx` and
+`Walnut_Veneer_tfdoebqc` under `/Game/Fab/Megascans/Surfaces`: zero errors.
+The two `_B` channel reviews are accounted for: both are base color, sRGB
+true with `TC_DEFAULT`; both normal maps are linear `TC_NORMALMAP`, and both
+ORM maps are linear `TC_MASKS` (`WallFinishReview.log`). Use the `general`
+profile for these dependency folders and `vendor` for the two Fab folders.
+The automatic review status is not silently waived or reported as no findings.
+
+Cook/stage reproduction: `RunUAT.bat BuildCookRun -project=<absolute .uproject>
+-platform=Win64 -clientconfig=Development -skipbuild -nocompileeditor -cook
+-map=/Game/Maps/WallDamage -CookOutputDir=<repo>/Builds/WallDamageCook/Windows
+-stage -pak -iostore -stagingdirectory=<repo>/Builds/WallDamageSmoke -unattended`.
+The custom cook directory must end in `Windows` so staging finds the manifest;
+the earlier parent-only attempt cooked successfully but failed staging.
+Launch `Builds/WallDamageSmoke/Windows/Victoria.exe /Game/Maps/WallDamage
+-LogCmds="LogVictoriaWallDamage Verbose"` to repeat the cooked cut check.
+
+**Decision: pending production acceptance.** No owner exceptions. The initial
+sample/behavior is verified, not every wall or weapon. Cook reported zero errors
+and 49 warnings concerning vendor pose assets and virtual-texture downscale
+settings; these remain project-wide review items, not a warning-free package.
+The packaged smoke is not a complete packaged test matrix. Transient logs named
+above support the durable counts/results here; earlier Python API failures are
+not passing evidence.
 
 Run `Tools/CheckBallistics.py` via `-ExecCmds="py <absolute script path>"`
 with `/Game/Maps/Apartment -BallisticsPIE` in a dedicated editor. The check

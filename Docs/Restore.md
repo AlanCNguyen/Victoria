@@ -51,6 +51,9 @@ Exact variants and import settings are in [PinecrestMotel.md](PinecrestMotel.md)
 | 9 Megascans surfaces (2K UE Mid glTF) | table in PinecrestMotel.md, "Surface scans" | `Fab/Megascans/Surfaces` |
 | Desk, chair, dresser (`ue_low` glTF) | links in PinecrestMotel.md, "Quixel furniture" | download only; step 6 imports them |
 | Front facade, road, walkway and fence (12 listings) | table in PinecrestMotel.md, "Front facade" | see that table |
+| Curtain Pack Vol. 602 (Blender download) | `6206beac-e80a-4f06-baf2-3211c89ad30b` | download only; step 6 converts and imports the selected red pair |
+| Modern Rectangular Bathroom Sink with Chrome Faucet Set (GLB, CC BY 4.0) | `295a050e-9c72-47cb-bae7-a93d7c119069` | download only; step 6 imports into `Env/Pinecrest/Hub/Vendor/ReplacementSink` |
+| Cream Upholstered Bench with Pale Frame (GLB) | `1bc941b6-ff14-49d7-8d4d-a03c16203518` | download only; step 6 imports into `Env/Pinecrest/Hub/Vendor/ReplacementBench` |
 
 ### Magazines (needed by the rifles)
 
@@ -115,6 +118,27 @@ The front facade and grounds downloads from step 3 must already be in the
 Epic launcher's Fab library cache. The script also downloads the Lobster font
 if it is missing.
 
+The curtain, sink and bench also need conversion before importing. Install
+Blender 4.5 LTS (4.5.3 was tested), set `$blender` to its executable, then run:
+
+```powershell
+$blender = "C:\Program Files\Blender Foundation\Blender 4.5\blender.exe"
+& $blender --background --disable-autoexec --python "$repo\Tools\PinecrestFabSources.py"
+if ($LASTEXITCODE) { throw "PinecrestFabSources failed" }
+& $ue "$repo\Victoria.uproject" -run=pythonscript "-script=$repo\Tools\PinecrestReplacements.py" -HubRestoreFab -unattended -nop4 -nullrhi -nosound
+if ($LASTEXITCODE) { throw "Pinecrest replacement restore failed" }
+```
+
+The tested portable Blender executable is locally under
+`Saved/Front/blender-4.5.3-windows-x64/blender.exe`; it is not committed and must
+be installed again on another machine. The source downloads must remain in
+`%LOCALAPPDATA%/com.epicgames.eglv2/FabLibrary` with the paths recorded in
+[PinecrestMotel.md](PinecrestMotel.md). Conversion preserves originals and writes
+only derived GLBs under `Saved/Front`. Sink and bench maps are reduced to 2K
+before Unreal import; the supplied GLBs had no smaller resolution option.
+The commandlet restores ignored meshes/materials without loading or editing
+the map. Do this before opening Pinecrest with its new actor references.
+
 Open Victoria in the editor, stop Play, and run this in the **Python** console:
 
 ```python
@@ -126,9 +150,29 @@ runpy.run_path(str(Path(unreal.Paths.project_dir()) / 'Tools/PinecrestFront.py')
 This loads Pinecrest Motel if necessary, imports the downloaded front and
 grounds assets, rebuilds the scanned fence runs, and saves the generated
 content and changed external actor packages. It also reapplies the front,
-parking lot and furnishing layout. Check the Output Log for errors before
+parking lot and furnishing layout, including eleven Fab curtain pairs
+(nine guest rooms plus office/lobby), nine benches and nine three-part
+washstands through `PinecrestReplacements.py`.
+The sink's required attribution is `Content/Legal/ThirdPartyNotices.txt`;
+`Config/DefaultGame.ini` stages `Legal` as loose non-UFS content with builds.
+Do not omit it when distributing a demo. Check the Output Log for errors before
 continuing. See [PinecrestMotel.md](PinecrestMotel.md) for download variants
 and paths. These restoration steps have not yet been tested on a clean clone.
+
+For the optional localized wall-damage specimen, after the existing Pinecrest
+finishes are restored, run:
+
+```powershell
+& $ue "$repo\Victoria.uproject" -run=pythonscript "-script=$repo\Tools\BuildWallDamage.py" -BuildWallDamage -unattended -nop4 -nullrhi
+if ($LASTEXITCODE) { throw "Wall damage specimen restore failed" }
+```
+
+This restores the fitted, CPU-readable layer assets, health-test fixture and
+`/Game/Maps/WallDamage`, reusing existing Fab-backed finishes without modifying
+vendor originals. It also copies the Apartment chip into the shared surface
+mesh folder if missing. It does not retrofit Pinecrest's composite room shells.
+Check `WALL DAMAGE BUILD PASS`; runtime verification is separately required via
+`Tools/CheckWallDamage.py -WallDamagePIE` in a dedicated editor on that map.
 
 Then, outside PIE, run `build_stanag()` from
 `Tools/BuildMagazineVisuals.py` (see [LR300.md](LR300.md)). It rebuilds the rifles, so

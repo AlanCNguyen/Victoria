@@ -13,6 +13,44 @@ The rules and pass criteria are in `Docs/MapStandards.md` and `Docs/EnvironmentG
 3. Run the audit and validation below.
 4. Go through "Before calling a map done" in the map standard, and report every check you did not run.
 
+## Localized wall damage
+
+1. Read the localized-wall section of Environment Gameplay Standards. Invoke
+   `asset-work`; invoke `weapon-work`, `health-damage` and `doors` when shared
+   ballistics changes. Do not broaden this into collapse or traversable breaches.
+2. Trace `VictoriaBallistics`, `VictoriaSurfaces` and `VictoriaWallDamage` before
+   adding damage hooks. Use the shared component or `VictoriaDamageableWall`,
+   never map-name branches, per-weapon copies or per-map event graphs.
+3. Inventory actual layers and collision thickness. Opt in only prepared layers;
+   author backing/studs separately and keep original vendor art untouched.
+   Prepare project-owned CPU-readable sources and preserve material slots.
+4. Use `Tools/BuildWallDamage.py` for the reproducible test assembly and
+   `Tools/CheckWallDamage.py -WallDamagePIE` in a dedicated editor on
+   `/Game/Maps/WallDamage`. Read the script before running it; it ends its own
+   session. Run the existing Apartment ballistics/door suites separately.
+5. Test intact material, verified openings and adjacent material, both faces,
+   oblique fire, hard backing on the same actor, repeated impacts, sustained
+   fire/shotgun batches, multiple assemblies, limits, cleanup and teardown.
+   Measure progressively removed material between nearby hits, not just cut
+   counters: test small puncture clusters with intact unhit bridges, overlapping
+   cuts, air-only shots and modest rim growth at capacity. Cut a partly open ring
+   that retains its centre, then sever it completely: check the small facing island
+   falls under gravity, does not take backing/studs with it, never blocks queries
+   or players, expires/resets and is not released twice by rebuilt snapshots.
+   Test shallow concrete/brick floors and geometry-budget rejection retaining the
+   previous mesh/query snapshot. Include narrow studs
+   whose impact face is not their smallest box dimension. For cut optimization,
+   add `-WallPerf -WallIncremental` to the dedicated wall test. Compare serialized
+   16/64/128-hole runs, actual booleans/retries/source conversions, worker total/
+   maximum time and triangles. Verify every old hole in render geometry and bullet
+   traversal, cap rejection and released gaps surviving later snapshots; do not
+   hide geometry failures in a throughput average. Check the unchanged
+   Pawn/Visibility contract and loaded-actor reset policy.
+6. Compile editor and game targets, validate saved kit/dependencies, inspect
+   through the active camera feed and run a cooked smoke check. Record timings
+   including delayed updates, not only synchronous shot calls. Mark untested
+   weapons/materials, streaming, saves and packaging explicitly unverified.
+
 ## Setting surface types
 - Set **Phys Material** on the master material. A material instance with its own needs `override_phys_material`.
 - For composite meshes, set **Simple Collision Physical Material** in the Static Mesh Editor to the core.

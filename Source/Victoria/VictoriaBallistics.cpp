@@ -24,6 +24,10 @@
 #include "VictoriaHealthComponent.h"
 #include "VictoriaLooseProp.h"
 #include "VictoriaSurfaces.h"
+#include "VictoriaWallDamage.h"
+
+using VictoriaDamageGeometry::CutHole;
+using VictoriaDamageGeometry::ShowCuts;
 
 DEFINE_LOG_CATEGORY_STATIC(LogVictoriaBallistics, Log, All);
 
@@ -39,7 +43,11 @@ namespace
 			Decal->SetFadeScreenSize(.001f);
 	}
 
-	bool CutHole(UE::Geometry::FDynamicMesh3& Panel, FVector A, FVector B)
+}
+
+namespace VictoriaDamageGeometry
+{
+	bool CutHole(UE::Geometry::FDynamicMesh3& Panel, FVector A, FVector B, double RadiusScale)
 	{
 		using namespace UE::Geometry;
 		const FVector Axis = (B - A).GetSafeNormal();
@@ -48,8 +56,8 @@ namespace
 		FCylinderGenerator Bore;
 		Bore.bCapped = true;
 		Bore.AngleSamples = 10;
-		Bore.Radius[0] = .75f;
-		Bore.Radius[1] = 1.65f;
+		Bore.Radius[0] = .75 * RadiusScale;
+		Bore.Radius[1] = 1.65 * RadiusScale;
 		Bore.Height = FVector::Distance(A, B) + 10.;
 		Bore.Generate();
 		// Uneven, elongated edges leave splintered openings rather than drilled circles.
@@ -94,6 +102,10 @@ namespace
 		Visual->SetMesh(MoveTemp(Panel));
 	}
 
+}
+
+namespace
+{
 	void DropLeaf(UStaticMeshComponent* Leaf, FVector Direction)
 	{
 		// A simple, non-blocking debris body also works for complex-only vendor meshes.
@@ -272,6 +284,7 @@ void UVictoriaBallistics::ContinueShot(AActor* Weapon, const FHitResult& Hit, bo
 	const auto& Settings = Surfaces->GetSettings();
 	const auto& Shot = IsShotgun ? Settings.Shotgun : bPistol ? Settings.Pistol : Settings.Rifle;
 	const float Budget = Shot.Budget;
+	if (Budget <= 0.f) return;
 	const int32 Layers = FMath::Clamp(Settings.MaxLayers, 0, 8);
 	float Remaining = Budget;
 	const float Pellet = IsShotgun ? .125f : 1.f;
@@ -281,7 +294,8 @@ void UVictoriaBallistics::ContinueShot(AActor* Weapon, const FHitResult& Hit, bo
 	if (Shooter) Query.AddIgnoredActor(Shooter);
 	FHitResult Current = Hit;
 	UMaterialInterface* Decal = nullptr;
-	for (int32 Layer = 0; Layer <= Layers && Current.IsValidBlockingHit(); ++Layer)
+	int32 Layer = 0;
+	for (int32 Step = 0; Step < Layers + 65 && Current.IsValidBlockingHit(); ++Step)
 	{
 		AActor* Target = Current.GetActor();
 		if (!Target) break;
@@ -299,19 +313,29 @@ void UVictoriaBallistics::ContinueShot(AActor* Weapon, const FHitResult& Hit, bo
 			Target->FindComponentByClass<UVictoriaDoorHandleComponent>();
 		bool bWood;
 		const float Cost = Surfaces->Resistance(Current, bDoor, bWood);
+		auto* Wall = bDoor ? nullptr : Target->FindComponentByClass<UVictoriaWallDamage>();
+		if (Wall) Wall->QueueImpactCleanup();
+		FVector AirExit;
+		if (Wall && Wall->Handles(Mesh) && Wall->TraceOpening(Mesh, Current.ImpactPoint, Direction, Hit.TraceEnd, AirExit))
+		{
+			Query.AddIgnoredComponent(Mesh);
+			if (!Weapon->GetWorld()->LineTraceSingleByChannel(Current, Current.ImpactPoint + Direction * .01,
+				Hit.TraceEnd, ECC_Camera, Query)) break;
+			continue;
+		}
 		// The apartment entry leaf was authored with decal reception disabled.
 		if (bDoor && !Mesh->bReceivesDecals) Mesh->SetReceivesDecals(true);
-		const float Scale = Layer ? Pellet * Remaining / Budget : Pellet;
+		const float Scale = Step ? Pellet * Remaining / Budget : Pellet;
 		if (auto* Prop = Cast<AVictoriaLooseProp>(Target))
 		{
-			if (!Layer)
+			if (!Step)
 				Prop->ReceiveKitImpact(Shot.EnvironmentDamage * Scale, Direction);
 			else
 				UGameplayStatics::ApplyPointDamage(Target, Shot.EnvironmentDamage * Scale, Direction, Current,
 					Shooter ? Shooter->GetController() : nullptr, Weapon, UVictoriaBulletDamage::StaticClass());
 			break;
 		}
-		if (Layer > 0)
+		if (Step > 0)
 		{
 			if (Mesh) MarkImpact(Current, Decal);
 			if (!bDoor && Cost <= 0.f)
@@ -322,7 +346,12 @@ void UVictoriaBallistics::ContinueShot(AActor* Weapon, const FHitResult& Hit, bo
 					Shooter ? Shooter->GetController() : nullptr, Weapon, UVictoriaBulletDamage::StaticClass());
 			}
 		}
-		if (Cost <= 0.f) break;
+		if (Cost <= 0.f)
+		{
+			if (Wall) Wall->Strike(Mesh, Current.ImpactPoint, Direction, nullptr, Shot.WallHoleRadius,
+				Surfaces->Surface(Current));
+			break;
+		}
 		// Reverse probe only the struck component. Never skip an actor wholesale:
 		// another component on that actor can be solid backing.
 		FHitResult Exit;
@@ -344,11 +373,13 @@ void UVictoriaBallistics::ContinueShot(AActor* Weapon, const FHitResult& Hit, bo
 			}
 			Damage->Strike(Mesh, Start, Direction, Scale * Shot.EnvironmentDamage, bExit ? &Exit : nullptr, bWood);
 		}
+		if (Wall) Wall->Strike(Mesh, Start, Direction, bExit ? &Exit : nullptr, Shot.WallHoleRadius,
+			Surfaces->Surface(Current));
 		if (!bExit) break;
+		++Layer;
 		Remaining -= Cost * FMath::Max(1.f, float(FVector::Distance(Start, Exit.ImpactPoint))) + Settings.ExitCost;
 		if (Remaining <= 0.f) break;
-		if (!Decal) Decal = LoadObject<UMaterialInterface>(nullptr,
-			TEXT("/Game/BodycamFPSKIT/ParticleEffects/Materials/M_Impact_Decal.M_Impact_Decal"));
+		if (!Decal) Decal = Surfaces->ImpactDecal;
 		MarkImpact(Exit, Decal);
 		Query.AddIgnoredComponent(Mesh);
 		if (bDoor)

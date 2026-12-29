@@ -710,6 +710,8 @@ def dress():
 
 def build():
     assert not u.get_editor_subsystem(u.UnrealEditorSubsystem).get_game_world(), 'Stop PIE first'
+    replacements = runpy.run_path(str(TOOLS/'PinecrestReplacements.py'))
+    replacements['restore']()
     if u.get_editor_subsystem(u.UnrealEditorSubsystem).get_editor_world().get_name() != 'PinecrestMotel':
         assert u.get_editor_subsystem(u.LevelEditorSubsystem).load_level(BUILD['LEVEL'])
     wp = u.WorldPartitionBlueprintLibrary
@@ -722,6 +724,7 @@ def build():
     grounds(actors.get_all_level_actors())
     furnish(actors.get_all_level_actors())
     dress()
+    replacements['build'](save_packages=False)
     # Save only what belongs to this pass; other dirty packages are left alone.
     saves = u.EditorLoadingAndSavingUtils
     packages = list(saves.get_dirty_map_packages()) + list(saves.get_dirty_content_packages())

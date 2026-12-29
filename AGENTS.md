@@ -9,6 +9,7 @@ This file is cut off when auto-loaded past about 16 KB, so keep it short: put lo
 | Work | Open first |
 | --- | --- |
 | Any map, environment import or mesh generator | `map-work` skill, then `Docs/MapStandards.md` and `Docs/EnvironmentGameplayStandards.md` |
+| Environmental damage, wall holes, penetration or debris | `map-work` and `asset-work`, then localized wall damage in `Docs/EnvironmentGameplayStandards.md`; also `weapon-work` / `health-damage` for shared shot changes and `doors` for shared door code |
 | New or changed assets | `asset-work` skill, then `Docs/AssetCreationStandards.md`, `Docs/AssetAcceptance.md` |
 | Weapons: meshes, rigs, animations, optics, attachments, profiles or handling | `weapon-work` skill, then `Docs/WeaponStandards.md`; also `asset-work` for asset changes and `inventory` for profiles, pickups, ammunition or equip flow |
 | Kit or vendor pack edits, reinstalls | `Docs/VendorContent.md` |
@@ -62,3 +63,4 @@ Default preset is `/Game/CameraFeed/DA_CameraFeed_Cel` at 75% render scale. Impl
 
 ## Editor sessions
 - Two editor instances on this project are OK; only the first binds the unreal-mcp port (8000). Keep edits to disjoint assets between instances.
+- UE 5.9 Python: read an actor's root with `actor.get_editor_property('root_component')`; `get_root_component()` is not exposed in this build. Use the root primitive for debris checks, since wall fragments may be box-rooted actors rather than StaticMeshActors.

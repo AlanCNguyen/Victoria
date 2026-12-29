@@ -96,6 +96,80 @@ sound, simulated body or opening in the geometry.
   in its map as well. Confirm chips, visibility through holes, latch
   release and continued operation after one hinge breaks.
 
+## Localized wall damage
+
+- Small-arms damage is local. No load-bearing failure, collapse, chain reactions,
+  whole-wall simulation or automatic player-sized breaches. Walls have no global
+  destruction health pool. Hard cover does not become penetrable from repeated hits.
+- Opt in prepared wall layers to the shared wall-damage component. Keep facing,
+  backing and framing independent, with closed, thickness-correct collision and
+  explicit physical cores. Removing a facing never removes another component.
+  Unknown materials and Bulletproof overrides remain conservative solid cover.
+- Penetrating hits may open both rendered faces of supported soft wall layers.
+  Stopped rounds leave surface impact feedback and small fragments, not a false
+  through-hole. Concentrated hits on remaining material must progressively enlarge
+  local damage as clusters of small punctures/chips, exposing independent backing
+  and framing. Spaced shots must preserve unhit bridges, not replace their cluster
+  with a large enclosing circular cut. Overlapping punctures may connect naturally.
+  Empty-air shots must not erode material elsewhere. Timber splintering
+  and shallow masonry spalling must remain distinct from soft-facing removal.
+  Openings need material-appropriate broken edges, not uniformly bored circles.
+  Edge variation must stay stable as a region grows; combining regions must not
+  restore previously removed edges or disagree with the completed bullet query.
+- Retain the original Pawn, interaction, Visibility and navigation collision for
+  bullet-sized damage. Visibility remains conservative for autofocus/detection;
+  a rendered pinhole does not grant a new AI sightline or walkable route. Camera
+  collision still supplies the kit's first hit; shared ballistic continuation
+  may bypass only a completed, geometrically verified opening in that component,
+  without charging material resistance or exit cost for air. Never ignore the
+  actor or its other layers. Door cuts retain their existing penetration policy.
+- Process bounded local cuts off the game thread, with world-wide concurrency,
+  modified-layer, fragment and source-mesh limits in shared tuning. Keep queue,
+  damage regions, radius/depth, result triangles and fragments bounded per
+  layer/assembly as well. Reaching the region-count limit must not freeze growth
+  inside existing regions; combine/reuse compatible damage within local bounds.
+  New isolated regions may fall back to ordinary feedback at capacity. Invalid
+  geometry or a triangle-budget failure must retain the previous visible mesh
+  and its matching bullet-query snapshot, never invent missing cover. Incremental
+  updates must start from immutable committed geometry, apply only pending changes
+  and preserve old openings/released gaps after later cuts, failures and debris
+  expiry. Publish geometry, applied-cut state and clearance metadata together;
+  stale/reset jobs must not mutate the cache. Bound numeric retries and retained
+  clearance history. Instrument actual cut/retry/conversion counts, worker time,
+  failures and output triangles before raising capacity; validate removed material
+  at the higher limit, not only queued requests or a faster synchronous shot call.
+- Small facing islands fully separated by actual cuts must not float. Use mesh
+  connectivity, not damage-region bounds, to distinguish detached material from
+  a still-connected bridge. Shed only bounded thin soft-facing pieces; preserve
+  the supported panel boundary, framing and hard cores. Larger or unsupported
+  detachments require separate acceptance, not structural collapse by accident.
+  Remove accepted islands from the same mesh/query snapshot and use their actual
+  material-preserving geometry for temporary falling debris. Never remove intact
+  backing with them. Deduplicate release across rebuilt snapshots and obey shared
+  world/assembly debris limits; at capacity shed visuals without adding bodies.
+- Fragments match the affected finish/core, simulate against static world only,
+  never block players or bullet/visibility queries, and expire. Do not fracture
+  fragments recursively. Preserve original art, material slots and CPU-readable
+  cooked mesh data in project-owned variants; Nanite source rendering does not
+  imply runtime dynamic-mesh rendering is Nanite.
+- Initial damage lifetime is the loaded actor: reset on EndPlay, stream-out,
+  level restart or explicit reset. Streaming reload and save/load do not promise
+  persistent wall damage. Any persistent destruction requires a separate save
+  contract and regression coverage before being advertised.
+- Verify modest rim growth under concentrated fire, preserved bridges between
+  spaced punctures, overlapping-puncture traversal and adjacent intact cover,
+  growth at region capacity, bounded nonpenetrating crater depth and geometry
+  budget rejection. Test a partly cut ring retaining its centre, a completed ring
+  releasing a small island under gravity, unchanged backing, no repeated release,
+  nonblocking debris limits/expiry and reset during pending work.
+  A cut counter or impact decal alone is not evidence of progressive erosion.
+  Verify entry/exit geometry, oblique and reverse hits, repeated hits, independent
+  backing/framing, hard-cover exceptions, unchanged Pawn/Visibility collision,
+  through-opening projectile damage, queue saturation, simultaneous walls,
+  cleanup/reset and source teardown during pending work. Compare sustained-fire
+  call and delayed-update frame times on the same hardware. Require a game-target
+  build and cooked smoke check; report missing coverage, not just folder scans.
+
 ## Objects and impacts
 
 - Fixed counters, load-bearing furniture and fixtures stay static. Fit
