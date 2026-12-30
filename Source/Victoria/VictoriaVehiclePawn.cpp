@@ -1,6 +1,5 @@
 #include "VictoriaVehiclePawn.h"
 
-#include "Animation/AnimInstance.h"
 #include "Camera/CameraComponent.h"
 #include "ChaosWheeledVehicleMovementComponent.h"
 #include "Components/AudioComponent.h"
@@ -8,7 +7,6 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "EnhancedInputComponent.h"
-#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -16,7 +14,6 @@
 #include "InputMappingContext.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "VictoriaBodycam.h"
-#include "VictoriaCameraFeedSettings.h"
 #include "VictoriaCharacter.h"
 #include "VictoriaGameMode.h"
 #include "VictoriaInput.h"
@@ -38,35 +35,8 @@ AVictoriaVehiclePawn::AVictoriaVehiclePawn(const FObjectInitializer& ObjectIniti
 {
 	PrimaryActorTick.bCanEverTick = true;
 
-	static ConstructorHelpers::FObjectFinder<USkeletalMesh> CarMesh(TEXT("/Game/Vehicles/SportsCar/SKM_SportsCar.SKM_SportsCar"));
-	static ConstructorHelpers::FClassFinder<UAnimInstance> CarAnim(TEXT("/Game/Vehicles/SportsCar/ABP_SportsCar"));
-	GetMesh()->SetSkeletalMeshAsset(CarMesh.Object);
-	GetMesh()->SetAnimInstanceClass(CarAnim.Class);
 	GetMesh()->SetSimulatePhysics(true);
 	GetMesh()->SetCollisionProfileName(FName("Vehicle"));
-
-	// The skeletal mesh is only the physics rig; the visible body and wheels are static meshes on top of it.
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> BodyMesh(TEXT("/Game/Vehicles/SportsCar/SM_CruiserBody.SM_CruiserBody"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> GlassMesh(TEXT("/Game/Vehicles/SportsCar/SM_SportsCar_Glass.SM_SportsCar_Glass"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> WheelMesh(TEXT("/Game/Vehicles/SportsCar/SM_SportsCar_Wheel.SM_SportsCar_Wheel"));
-
-	auto MakePart = [this](FName Name, UStaticMesh* PartMesh, FName Bone, float Yaw, float BoneRoll)
-	{
-		UStaticMeshComponent* Part = CreateDefaultSubobject<UStaticMeshComponent>(Name);
-		Part->SetupAttachment(GetMesh(), Bone);
-		Part->SetStaticMesh(PartMesh);
-		Part->SetRelativeRotation(FRotator(0.0f, 0.0f, BoneRoll).Quaternion().Inverse() * FRotator(0.0f, Yaw, 0.0f).Quaternion());
-		Part->SetCollisionProfileName(FName("NoCollision"));
-		// MapStandards §9 machine-vision tag: class 2, vehicle.
-		Part->SetRenderCustomDepth(true);
-		Part->SetCustomDepthStencilValue(static_cast<int32>(EVictoriaStencilClass::Vehicle));
-	};
-	MakePart(TEXT("Body"), BodyMesh.Object, NAME_None, 0.0f, 0.0f);
-	MakePart(TEXT("Glass"), GlassMesh.Object, NAME_None, 0.0f, 0.0f);
-	MakePart(TEXT("WheelFL"), WheelMesh.Object, TEXT("Phys_Wheel_FL"), 180.0f, 90.0f);
-	MakePart(TEXT("WheelFR"), WheelMesh.Object, TEXT("Phys_Wheel_FR"), 0.0f, -90.0f);
-	MakePart(TEXT("WheelBL"), WheelMesh.Object, TEXT("Phys_Wheel_BL"), 180.0f, 90.0f);
-	MakePart(TEXT("WheelBR"), WheelMesh.Object, TEXT("Phys_Wheel_BR"), 0.0f, -90.0f);
 
 	CockpitCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("CockpitCamera"));
 	CockpitCamera->SetupAttachment(GetMesh());
@@ -155,7 +125,7 @@ AVictoriaVehiclePawn::AVictoriaVehiclePawn(const FObjectInitializer& ObjectIniti
 	ExitPoint->SetupAttachment(GetMesh());
 	ExitPoint->SetRelativeLocation(FVector(0.0f, -180.0f, 60.0f));
 
-	// Defaults match the Vehicle template's sports car (SKM_SportsCar). Tweak in the Blueprint child.
+	// No car model is assigned. Tweak in the Blueprint child.
 	ChaosMovement = CastChecked<UChaosWheeledVehicleMovementComponent>(GetVehicleMovementComponent());
 	// Keep processing inputs while unpossessed so the zero throttle + handbrake set on exit take effect.
 	ChaosMovement->SetRequiresControllerForInputs(false);
