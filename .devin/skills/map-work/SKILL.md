@@ -71,6 +71,29 @@ The rules and pass criteria are in `Docs/MapStandards.md` and `Docs/EnvironmentG
    including delayed updates, not only synchronous shot calls. Mark untested
    weapons/materials, streaming, saves and packaging explicitly unverified.
 
+## Hit marks
+
+After placing posters, props, furniture or electronics, shoot a sample of each
+and check marks or cracks appear on the visible surface (`Tools/CheckApartmentWalls.py`
+does this for the Apartment copy). `Tools/InstallHitMarks.py` restores the shared
+mark finishes. Report per-shot cost in furnished maps.
+
+## Destructible interiors
+
+Required for every map. Build walls as damage-ready assemblies from the start:
+two faces on the outside of the wall, independent studs, and end caps on
+free-standing columns (`Tools/BuildApartmentWalls.py` is the worked example).
+Look for walls hidden in merged built-in or furniture meshes. Tag outer shells
+`PerimeterWall` and recorded exceptions `SolidStructure`, then run
+`Tools/AuditDestructibles.py -DestructibleMap=/Game/Maps/MyMap` in a commandlet
+and fix every failure. It loads every actor itself, including World Partition
+cells; check the report's actor count and that nothing is unloaded. It also
+checks object/prop/poster finishes and screens, and lists low barriers to
+review (`Saved/DestructibleAudit.json`). Invoke `doors` for door leaves.
+
+Clutter must be destructible where possible; shoot a sample of merged clutter
+and check only the item hit disappears (see `Tools/InstallClutter.py`).
+
 ## Setting surface types
 - Set **Phys Material** on the master material. A material instance with its own needs `override_phys_material`.
 - For composite meshes, set **Simple Collision Physical Material** in the Static Mesh Editor to the core.

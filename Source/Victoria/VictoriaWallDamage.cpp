@@ -231,6 +231,17 @@ FVictoriaWallWorkStats UVictoriaWallDamage::GetWorkStats(UStaticMeshComponent* M
 	return Layer ? Layer->Stats : FVictoriaWallWorkStats();
 }
 
+bool UVictoriaWallDamage::Freeze(UStaticMeshComponent* Mesh)
+{
+	auto* Layer = Layers.Find(Mesh);
+	if (!Layer || Layer->bWorking || Layer->bDirty) return false;
+	// Only the pending copy of a grid is dropped. The committed cells answer bullet queries and its
+	// tile cache is small; discarding that would force every tile to rebuild on the next hit.
+	Layer->GridRequested.Reset();
+	Layer->bFrozen = Layer->Stats.bFrozen = true;
+	return true;
+}
+
 bool UVictoriaWallDamage::HasPendingWork() const
 {
 	for (const auto& Pair : Layers)
@@ -275,7 +286,7 @@ void UVictoriaWallDamage::Strike(UStaticMeshComponent* Mesh, FVector Point, FVec
 	const bool bSoft = Surface == SurfaceType10 || Surface == SurfaceType11 || bTimber;
 	if (!bSoft && Surface != SurfaceType17 && Surface != SurfaceType18) return;
 	ScatterChips(Mesh, Point, -Direction);
-	const bool bThrough = Exit && bSoft;
+	const bool bThrough = Exit != nullptr;
 	if (bThrough) ScatterChips(Mesh, Exit->ImpactPoint, Direction);
 	auto* Surfaces = GetWorld()->GetSubsystem<UVictoriaSurfaces>();
 	const auto& Settings = Surfaces->GetSettings().Wall;
@@ -292,6 +303,8 @@ void UVictoriaWallDamage::Strike(UStaticMeshComponent* Mesh, FVector Point, FVec
 	const double MaxDepth = FMath::Min(FMath::Clamp(double(Profile.MaxDepth), 0., 3.), Thickness * .2);
 	if (Thickness <= .01 || (!bThrough && MaxDepth <= .01)) return;
 	auto* Layer = Layers.Find(Mesh);
+	// A stopped round must not commit an untouched grid panel to the boolean backend.
+	if (!Layer && !bThrough && bSoft && !bTimber && Thickness <= 5. && Mesh->ComponentHasTag("VictoriaWallGrid")) return;
 	if (!Layer)
 	{
 		const auto* Data = Mesh->GetStaticMesh()->GetRenderData();
@@ -304,6 +317,17 @@ void UVictoriaWallDamage::Strike(UStaticMeshComponent* Mesh, FVector Point, FVec
 		Layer->Source = Mesh->GetStaticMesh();
 	}
 	if (Layer->Source.Get() != Mesh->GetStaticMesh()) return;
+	// Marks this layer as the most recently hit, taking a slot back if it was frozen.
+	if (!Surfaces->ReserveWallLayer(Mesh)) return;
+	if (Layer->bFrozen)
+	{
+		if (Layer->Query && Layer->Query->Grid)
+		{
+			Layer->GridRequested = MakeShared<FVictoriaWallGrid, ESPMode::ThreadSafe>(*Layer->Query->Grid);
+			Layer->GridRequested->ReleasedCells.Empty();
+		}
+		Layer->bFrozen = Layer->Stats.bFrozen = false;
+	}
 	FVector Unit = FVector::ZeroVector;
 	Unit[Thin] = 1.;
 	const FVector Normal = Box.Rotation.RotateVector(Unit);
@@ -351,6 +375,10 @@ void UVictoriaWallDamage::Strike(UStaticMeshComponent* Mesh, FVector Point, FVec
 	}
 	if (Layer->GridRequested)
 	{
+		const double Missing = Layer->GridRequested->MissingArea(Region.Entry, Region.Radius * 2.4) /
+			(UE_PI * FMath::Square(Region.Radius));
+		Region.Radius = FMath::Min(MaxRadius, Region.Radius * FMath::Min(double(Settings.ClusterMaxScale),
+			1. + Settings.ClusterGrowth * Missing));
 		if (!bThrough || Thin != Layer->GridRequested->Thin ||
 			FMath::Abs(Transform.InverseTransformVector(Direction).GetSafeNormal().Dot(Normal)) < .5 ||
 			(!Layer->GridRequested->Carve(Region.Entry, Region.Radius) && Layer->GridRequested->Dirty.CountSetBits() == 0)) return;
@@ -362,6 +390,13 @@ void UVictoriaWallDamage::Strike(UStaticMeshComponent* Mesh, FVector Point, FVec
 		return;
 	}
 	const FVector Axis = (Region.Exit - Region.Entry).GetSafeNormal();
+	double Missing = 0.;
+	for (const auto& Old : Layer->Requested)
+		if (FMath::Abs((Region.Entry - Old.Entry).Dot(Axis)) < Thickness &&
+			FVector::VectorPlaneProject(Region.Entry - Old.Entry, Axis).Length() < ShotRadius * 3.)
+			Missing += FMath::Square(Old.Radius / ShotRadius);
+	Region.Radius = FMath::Min(MaxRadius, Region.Radius * FMath::Min(double(Settings.ClusterMaxScale),
+		1. + Settings.ClusterGrowth * Missing));
 	int32 Nearest = INDEX_NONE;
 	double Distance = TNumericLimits<double>::Max();
 	for (int32 i = 0; i < Layer->Requested.Num(); ++i)

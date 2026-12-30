@@ -9,7 +9,7 @@ This file is cut off when auto-loaded past about 16 KB, so keep it short: put lo
 | Work | Open first |
 | --- | --- |
 | Any map, environment import or mesh generator | `map-work` skill, then `Docs/MapStandards.md` and `Docs/EnvironmentGameplayStandards.md` |
-| Environmental damage, wall holes, occupancy/tiled damage, penetration or debris | `map-work` and `asset-work`, then localized wall damage in `Docs/EnvironmentGameplayStandards.md`; also `weapon-work` / `health-damage` for shared shot changes and `doors` for shared door code |
+| Environmental damage, wall holes, occupancy/tiled damage, breakable electronics, hit marks on posters/props/objects, penetration or debris | `map-work` and `asset-work`, then localized wall damage in `Docs/EnvironmentGameplayStandards.md`; also `weapon-work` / `health-damage` for shared shot changes and `doors` for shared door code |
 | New or changed assets | `asset-work` skill, then `Docs/AssetCreationStandards.md`, `Docs/AssetAcceptance.md` |
 | Weapons: meshes, rigs, animations, optics, attachments, profiles or handling | `weapon-work` skill, then `Docs/WeaponStandards.md`; also `asset-work` for asset changes and `inventory` for profiles, pickups, ammunition or equip flow |
 | Kit or vendor pack edits, reinstalls | `Docs/VendorContent.md` |
@@ -24,6 +24,9 @@ This file is cut off when auto-loaded past about 16 KB, so keep it short: put lo
 - Before completion, run the checks required by the skills and standards against the final saved changes. Rerun affected checks after subsequent edits. A build, commit or passing folder scan alone is not proof of standards compliance.
 - In the completion report, name the skills and standards used and summarize required checks as **passed**, **failed**, **not run** (with reason) or **N/A** (with justification). Resolve failures and document review findings and owner-approved exceptions as required by the standards.
 - Do not describe work as fully validated or standards-compliant while required checks have failed or remain incomplete. Report partial completion and blockers explicitly. Never weaken validation rules or bypass hooks to obtain a pass.
+
+## Destructible interiors
+Every map's interior walls, columns and playable doors must be destructible. Read "Destructible interior walls and doors" in `Docs/EnvironmentGameplayStandards.md` and run `Tools/AuditDestructibles.py` before calling map or door work done.
 
 ## Asset acceptance
 For new, imported or revised assets, start with `Docs/AssetCreationStandards.md`. Search for reuse, follow the feature's naming, folder, art and gameplay contracts, then run `Tools\ValidateAssets.bat /Game/FolderOrPackage <profile> [MapOrDash] [vendor]` on saved content. Use `Docs/AssetAcceptance.md` in review; resolve errors and account for review findings. Do not bulk-rename vendor or existing content.

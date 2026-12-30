@@ -14,7 +14,9 @@ namespace UE::Geometry { class FDynamicMesh3; }
 
 namespace VictoriaDamageGeometry
 {
-	bool CutHole(UE::Geometry::FDynamicMesh3& Panel, FVector A, FVector B, double RadiusScale = 1.);
+	// Cuts a splintered opening, elongated along Grain, through the faces between A and B.
+	bool CutHole(UE::Geometry::FDynamicMesh3& Panel, FVector A, FVector B, double RadiusScale = 1.,
+		FVector Grain = FVector::UpVector);
 	void ShowCuts(UStaticMeshComponent* Source, TObjectPtr<UDynamicMeshComponent>& Visual,
 		UE::Geometry::FDynamicMesh3&& Panel);
 }
@@ -67,6 +69,9 @@ struct FVictoriaWallWorkStats
 	double WorkerMilliseconds = 0.;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Wall")
 	double MaxWorkerMilliseconds = 0.;
+	// An older layer that gave up its editing slot: holes stay visible and passable.
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Wall")
+	bool bFrozen = false;
 };
 
 struct FVictoriaWallLayer
@@ -80,7 +85,7 @@ struct FVictoriaWallLayer
 	TArray<FBox> ReleasedBounds;
 	FVictoriaWallWorkStats Stats;
 	FVector ReleaseNormal = FVector::ForwardVector;
-	bool bWorking = false, bDirty = false, bDetachIslands = false;
+	bool bWorking = false, bDirty = false, bDetachIslands = false, bFrozen = false;
 	// A real hole replaces the bullet-mark decal, which reads as a dark ring around it.
 	bool bHoles = false;
 };
@@ -123,6 +128,8 @@ public:
 
 	bool Handles(UStaticMeshComponent* Mesh) const;
 	void QueueImpactCleanup();
+	// Releases an idle layer's editing data so another wall can take damage. The next hit restores it.
+	bool Freeze(UStaticMeshComponent* Mesh);
 	void Strike(UStaticMeshComponent* Mesh, FVector Point, FVector Direction, const FHitResult* Exit,
 		float Radius, EPhysicalSurface Surface);
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;

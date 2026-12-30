@@ -74,6 +74,15 @@ struct FVictoriaWallSettings
 	UPROPERTY(EditAnywhere, Category="Wall|Grid", meta=(ClampMin="16", ClampMax="256"))
 	int32 GridTileCells = 256;
 
+	// Every wall material: a hit beside existing damage tears out more, by this much width
+	// per single hit already there.
+	UPROPERTY(EditAnywhere, Category="Wall", meta=(ClampMin="0", ClampMax="2"))
+	float ClusterGrowth = .5f;
+
+	// Widest such a clustered hit can get, as a multiple of a lone hit.
+	UPROPERTY(EditAnywhere, Category="Wall", meta=(ClampMin="1", ClampMax="3"))
+	float ClusterMaxScale = 1.9f;
+
 	UPROPERTY(EditAnywhere, Category="Wall", meta=(ClampMin="0", ClampMax="128"))
 	int32 MaxModifiedLayers = 32;
 
@@ -146,6 +155,10 @@ public:
 	UPROPERTY(EditAnywhere, Category="Shot", meta=(ClampMin="0", ClampMax="8"))
 	int32 MaxLayers = 3;
 
+	// Bullet holes and glass cracks on props, posters and objects, world-wide; the oldest is recycled.
+	UPROPERTY(EditAnywhere, Category="Shot", meta=(ClampMin="0", ClampMax="512"))
+	int32 MaxHitMarks = 160;
+
 	UPROPERTY(EditAnywhere, Category="Shot", meta=(ClampMin="0"))
 	float ExitCost = 2.f;
 
@@ -177,6 +190,11 @@ public:
 	void AddWallChip(AActor* Actor);
 	void AddWallImpact(UDecalComponent* Mark);
 
+	// Marks everything visible that a bullet crossed, from its first hit to where it stopped.
+	// A single mark at a known surface point, for things the shot path pass leaves out.
+	void MarkSurface(UStaticMeshComponent* Target, const FHitResult& Hit) { AddMark(Target, Hit); }
+	void MarkShot(AActor* Weapon, AActor* Shooter, const FHitResult& First, const FHitResult& Last, FVector Direction);
+
 	int32 ActiveWallCuts = 0;
 
 	UPROPERTY(Transient)
@@ -195,4 +213,9 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UVictoriaBallisticSettings> Settings;
+
+private:
+	void AddMark(UStaticMeshComponent* Target, const FHitResult& Hit);
+	void BreakClutter(UStaticMeshComponent* Source, FVector Start, FVector Direction, double Reach);
+	TArray<TWeakObjectPtr<class UDynamicMeshComponent>> HitMarks;
 };

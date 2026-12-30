@@ -48,6 +48,8 @@ struct FVictoriaWallGrid
 
 	bool Initialize(FTransform InFrame, FVector InSize, double CellSize, int32 MaxCells, int32 InTileSize);
 	bool Carve(FVector Center, double Radius);
+	// Area of material already gone within Range of Center.
+	double MissingArea(FVector Center, double Range) const;
 	bool Trace(FVector Point, FVector Direction, FVector End, FVector& Exit) const;
 	bool Build(const FVictoriaWallGrid* Previous, int32 TriangleLimit, double IslandExtent,
 		TArray<FVictoriaWallTileMesh>& Changed, TArray<FVictoriaWallFragment>& Fragments, int32& BuiltTiles);

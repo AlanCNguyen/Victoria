@@ -18,6 +18,7 @@ Run through this list and record what was not checked. Details are in the sectio
 
     Read this document and Docs/EnvironmentGameplayStandards.md before changing the map.
     Run Tools\ValidateAssets.bat on each changed kit with the map, and Tools/AuditSurfaces.py. Resolve errors and account for reviews.
+    Run Tools/AuditDestructibles.py on the map with every actor loaded (all World Partition cells): walls and doors are destructible, clutter breaks (untyped finishes may mark generically), screens break, and low barriers are reviewed. Resolve failures or record the exception tag, and shoot low walls and each door (Â§7).
     Walk every door and intended route in Play with the player capsule, after the last geometry change. A trace or screenshot from before a change does not count (§2).
     Rebuild the navmesh if the map has NPC areas (§2).
     Check that no new collision is invisible or wider than the art it stands for, including generated wall pieces and hidden proxies (§2).
@@ -164,6 +165,7 @@ Passes when: the full route is walked and driven with audio, with no gaps or wro
     Environment Gameplay Standards (Docs/EnvironmentGameplayStandards.md) applies to every new or revised map, asset kit and import. Apartment 3B is the reference scene, not a runtime dependency.
     Assign physical materials to reusable finishes; specify the collision core of composite walls and door leaves. Test penetration, hard cover and both faces of each new assembly.
     A material instance with its own physical material sets override_phys_material, or it silently uses the parent's.
+    Every interior wall, column and playable door is destructible (Environment Gameplay Standards, "Destructible interior walls and doors"). (auto)
     Use BP_Door for playable hinged openings. Check hand contact, collision, latch release, independent hinges and the cleared passage after destruction.
     Localized wall damage follows Environment Gameplay Standards: small-arms surface damage and non-traversable holes only, with independent layers, bounded work/debris and declared query/reset behavior. No structural collapse. Retest cover and intended routes after integration.
     Separate movable items from built-ins. Use VictoriaLooseProp for knockable and fragile objects. Debris must not obstruct the player or navigation.
@@ -296,6 +298,10 @@ Changing this document
 Change log
 
     Bounded occupancy prototype (2026-12-29): Environment Gameplay Standards now requires explicit source/resolution/fallback contracts, fixed resource budgets, cross-tile connectivity, conservative completed-state queries and beyond-cap verification. Runtime partitions need not be authored by artists. This does not approve arbitrary-room conversion or production performance.
+
+    Destructible interiors (2026-12-29): interior walls, columns and playable doors must be destructible; perimeter walls and recorded structures are tagged exceptions. Audited by Tools/AuditDestructibles.py. Existing maps are not yet converted.
+
+    Hit marks (2026-12-29): posters, props, objects, televisions and computers show material-appropriate bullet holes or cracks; see Environment Gameplay Standards.
 
     Stencil 6 (2026-12-29): damaged wall surfaces are excluded from camera ink, kit outlines and detection boxes, at the owner's request to remove post-impact outlines.
 

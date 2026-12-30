@@ -10,11 +10,11 @@ level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 
 
 def many():
-    """16 two-layer walls (the 32 modified-layer budget) damaged together. Nothing is saved."""
+    """48 two-layer walls: three times the 32 editable layers, so most end up frozen. Nothing is saved."""
     global capture
     subsystem = u.get_editor_subsystem(u.EditorActorSubsystem)
     sample = next(a for a in subsystem.get_all_level_actors() if a.actor_has_tag('WallDamageSample'))
-    for i in range(16):
+    for i in range(48):
         copy = subsystem.duplicate_actor(sample)
         copy.set_actor_location(u.Vector(400, 1000 + i * 290, 130), False, True)
         copy.set_editor_property('tags', ['WallGridMany'])
@@ -25,10 +25,10 @@ def many():
     player = game.get_player_character(world, 0)
     gun = player.get_editor_property('SpawnedItem')
     walls = sorted(game.get_all_actors_with_tag(world, 'WallGridMany'), key=lambda a: a.get_actor_location().y)
-    assert len(walls) == 16
-    middle = 1000 + 7.5 * 290
+    assert len(walls) == 48
+    middle = 1000 + 23.5 * 290
     player.character_movement.disable_movement()
-    player.set_actor_location(u.Vector(-2400, middle, 130), False, True)
+    player.set_actor_location(u.Vector(-7200, middle, 130), False, True)
     yield 1
     camera = game.get_player_camera_manager(world, 0).get_camera_location()
     game.get_player_controller(world, 0).set_control_rotation(u.MathLibrary.find_look_at_rotation(camera, u.Vector(400, middle, 130)))
@@ -48,9 +48,9 @@ def many():
     frames.clear()
     capture = True
     # Rifle cadence (about 10 shots/s), visiting every wall in turn, clear of the centre stud.
-    for i in range(16 * 24):
-        wall = walls[i % 16]
-        n = i // 16
+    for i in range(48 * 24):
+        wall = walls[i % 48]
+        n = i // 48
         y = wall.get_actor_location().y + (-70 + n % 6 * 11 if n % 12 < 6 else 20 + n % 6 * 11)
         z = 70 + n // 6 * 38
         a, b = u.Vector(0, y, z), u.Vector(1000, y, z)
@@ -70,6 +70,7 @@ def many():
     layers = [(w.wall_damage, c) for w in walls for c in (w.static_mesh_component, w.backing)]
     stats = [d.get_work_stats(c) for d, c in layers]
     assert all(s.grid_cells and not s.failed_jobs for s in stats), 'a layer was refused or rejected'
+    u.log('WALL GRID MANY frozen=%d' % sum(s.get_editor_property('frozen') for s in stats))
     u.log('WALL GRID MANY layers=%d components=%d triangles=%d cache_bytes=%d worker_total/max=%.1f/%.1f ms' %
           (len(layers), sum(len(d.get_damage_visuals(c)) for d, c in layers), sum(s.result_triangles for s in stats),
            sum(s.grid_bytes for s in stats), sum(s.worker_milliseconds for s in stats),
@@ -177,6 +178,17 @@ def test():
     yield .3
     assert marks(hard, solid_wall), 'solid hard cover lost its only impact feedback'
     u.log('WALL GRID bullet marks removed on holed layers and kept on solid cover')
+    # A hit beside a hole tears out clearly more than a lone one; a distant hit stays small.
+    damage.reset_damage()
+    removed = [0]
+    for y in (0, 4, -4, 40):
+        shoot(y,155)
+        yield from drain()
+        removed.append(damage.get_work_stats(mesh).removed_cells)
+    lone, second, third, far = [b - a for a, b in zip(removed, removed[1:])]
+    u.log('WALL GRID cluster growth cells lone=%d beside=%d again=%d distant=%d' % (lone, second, third, far))
+    assert second > lone * 1.5 and third > lone * 1.5, 'clustered hits did not grow'
+    assert far < lone * 1.3, 'a distant hit grew'
     damage.reset_damage()
     mark(mesh, u.Vector(399,0,155))
     shoot(0,155)
@@ -226,12 +238,12 @@ def test():
     damage.reset_damage()
     for i in range(24):
         a = i*math.tau/32
-        shoot(-2+4*math.cos(a),160+4*math.sin(a))
+        shoot(-2+7*math.cos(a),160+7*math.sin(a))
     yield from drain()
     assert not opening(-2,160), 'partial ring lost connected centre'
     for i in range(24,32):
         a = i*math.tau/32
-        shoot(-2+4*math.cos(a),160+4*math.sin(a))
+        shoot(-2+7*math.cos(a),160+7*math.sin(a))
     yield from drain()
     assert opening(-2,160), 'cross-tile detached centre remained'
     pieces = game.get_all_actors_with_tag(world,'VictoriaWallIsland')

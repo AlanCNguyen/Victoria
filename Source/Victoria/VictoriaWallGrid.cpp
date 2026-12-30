@@ -41,6 +41,18 @@ void FVictoriaWallGrid::Clear(int32 X, int32 Y)
 			Dirty[(P.Y / TileSize) * TilesX + P.X / TileSize] = true;
 }
 
+double FVictoriaWallGrid::MissingArea(FVector Center, double Range) const
+{
+	const FVector P = Frame.InverseTransformPosition(Center);
+	const double DX = Size[U] / Width, DY = Size[V] / Height;
+	const double CX = P[U] + Size[U] * .5, CY = P[V] + Size[V] * .5;
+	int32 Missing = 0;
+	for (int32 Y = FMath::Max(0, FMath::FloorToInt((CY - Range) / DY)); Y <= FMath::Min(Height-1, FMath::CeilToInt((CY + Range) / DY)); ++Y)
+		for (int32 X = FMath::Max(0, FMath::FloorToInt((CX - Range) / DX)); X <= FMath::Min(Width-1, FMath::CeilToInt((CX + Range) / DX)); ++X)
+			Missing += !At(X, Y) && FMath::Square((X + .5) * DX - CX) + FMath::Square((Y + .5) * DY - CY) <= Range * Range;
+	return Missing * DX * DY;
+}
+
 bool FVictoriaWallGrid::Carve(FVector Center, double Radius)
 {
 	if (Center.ContainsNaN() || !FMath::IsFinite(Radius) || Radius <= 0. || Radius > 16.) return false;

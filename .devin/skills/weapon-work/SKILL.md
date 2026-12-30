@@ -24,6 +24,9 @@ description: Use when creating or changing weapon meshes, rigs, animations, opti
    clips, handling assets and lens materials before claiming a change is local.
    Establish the relevant failing state before fixing a reported bug.
 
+Changes to shot continuation also affect wall damage, electronics and hit marks
+(`VictoriaHitMarks`); run the checks in `map-work` for them.
+
 ## Choose the narrowest rebuild
 
 Use existing scripts and guides rather than manual changes that the next

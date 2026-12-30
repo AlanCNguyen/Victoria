@@ -124,6 +124,13 @@ separate two-sided hardware mesh for visible rotation: sockets do not
 separate geometry baked into the slab. Do not give the hardware blocking
 collision; the leaf blocks the capsule while the grip uses the contact test.
 
+## Destructible interiors
+
+Interior walls, the painted columns and the screens in the saved map are
+destructible assemblies built by `Tools/BuildApartmentWalls.py`. Run it after
+any regeneration that restores the solid `Flat*` partitions, then
+`Tools/AuditDestructibles.py -DestructibleMap=/Game/Maps/Apartment`.
+
 ## Rebuilding and testing doors
 
 To rebake, install Misery Studio's **Door Animation Pack** (Fab `cf8a5376`)

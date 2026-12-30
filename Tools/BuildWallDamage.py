@@ -72,7 +72,7 @@ def tuning():
     settings = asset('/Game/Gameplay/Surfaces/DA_Ballistics')
     settings.modify()
     wall = settings.get_editor_property('wall')
-    for name, values in [('drywall', (1, 2.5, .12, 1.5, 2.4)), ('timber', (.7, 1.8, .05, 1, 1.875)), ('masonry', (1, 2, .08, .6, 1.3125))]:
+    for name, values in [('drywall', (1, 2.5, .4, 1.5, 2.4)), ('timber', (.7, 1.8, .16, 1, 1.875)), ('masonry', (1, 2, .25, .6, 1.3125))]:
         profile = wall.get_editor_property(name)
         for key, value in zip(('influence_radius', 'max_radius', 'growth_area', 'max_depth', 'radius_scale'), values):
             profile.set_editor_property(key, value)

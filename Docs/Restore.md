@@ -179,6 +179,8 @@ with `-WallGridDemo` instead of `-BuildWallDamage`, after the original specimen
 exists. Require `WALL GRID DEMO PASS`. This writes `/Game/Maps/WallGrid`, tagging
 its prepared plaster facing/backing independently, and leaves WallDamage as the
 legacy comparison. It also restores shared grid resolution/cell/tile defaults.
+The committed `/Game/Maps/Apartment` already has destructible interiors. After regenerating it from older source, run `Tools/BuildApartmentWalls.py` again (it converts in place), then `Tools/InstallClutter.py`.
+`Tools/InstallHitMarks.py` recreates the shared bullet-mark finishes if missing.
 No additional vendor content is needed. After a kit reinstall, restore the stencil-1 outline edit (`Docs/CameraFeed.md`), then run `Tools/MaskDamageOutlines.py` with `-AllowCommandletRendering`. Run native `Victoria.WallGrid` automation
 and `Tools/CheckWallGrid.py -WallGridPIE` separately; the latter uses a transient
 facing in WallDamage and closes its dedicated editor. Prototype support,

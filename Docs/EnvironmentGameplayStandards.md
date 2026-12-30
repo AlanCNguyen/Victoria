@@ -53,6 +53,82 @@ WoodHard, and Drywall uses Drywall. Other unknowns stop. Do not rely on
 filenames for new assets. A PM does not create an interaction, fracture,
 sound, simulated body or opening in the geometry.
 
+## Electronics and loose items
+
+- A fixed screen or glass-fronted appliance that should break uses
+  `AVictoriaElectronics` (screen rectangle, powered slots, durability, shared
+  chip budget) with a penetrable physical material such as `PM_Plastic` on the
+  component. The first hit darkens its picture or lights and cracks the glass at
+  the point of impact; enough damage breaks the whole face. Cracks, crack count
+  and debris stay bounded; state resets with the level.
+- Electronics do not use up the penetration layer cap. Dense parts that should
+  stop rounds need their own hard-cover collider.
+- Loose items let a round continue when their material has a resistance, paying
+  for at most 4 cm (they are mostly hollow). Untyped loose items count as
+  plastic; Solid, Steel, Concrete and other zero rows still stop rounds.
+
+## Hit marks on props, posters and objects
+
+- Every visible static surface a bullet reaches shows damage on that surface:
+  screens and glass crack, paper and posters tear, wood splinters, metal, plastic
+  and ceramic punch with their own rim, masonry chips. The finish's physical
+  material picks the look; penetration still follows the core. Electronics
+  screens use their crack stages. A new prop, poster or appliance needs correct
+  finish materials and, where screened, `AVictoriaElectronics`; it needs no
+  per-object script.
+- Place the mark on the rendered surface, not the collision box, including
+  noncolliding set dressing and flat sheets. Marks ride with moving items, mark
+  an exit only when the round passed through, never add collision or navigation,
+  and replace the kit's smudge decal.
+- Damage-ready walls, doors, characters, the shooter's equipment and fixtures
+  with their own finish decal keep their own feedback. Tag an actor
+  `NoHitMarks` to record a deliberate exception.
+- Keep the world-wide mark budget (`DA_Ballistics` `MaxHitMarks`), recycling the
+  oldest. Check mark placement through the camera feed on a poster, a curved
+  item, furniture and an appliance, and measure shot cost in a furnished map.
+
+## Destructible interior walls and doors
+
+Required for every new or revised map.
+
+- Every interior wall, partition, column and boxed-in support takes damage that
+  matches its construction: drywall or plaster opens through; timber splinters;
+  masonry and concrete chip and stay solid cover. Painted columns and supports
+  are hollow drywall unless the map records them as structural timber or
+  masonry. Marks alone on an otherwise inert wall do not satisfy this.
+- A wall merged into a furniture or fixture model is still a wall: split it out
+  into a damage-ready assembly. Do not leave it Solid because of where it is
+  modelled.
+- Every playable door is destructible: CPU-readable leaf geometry and a
+  penetrable core, holes, hinge and latch damage (see Doors and passages). Hard
+  cover doors are tagged `Bulletproof` with a recorded reason.
+- Exceptions are explicit actor tags: `PerimeterWall` for the outer shell and
+  `SolidStructure` for anything else, with the reason in the map review.
+- Run `Tools/AuditDestructibles.py -DestructibleMap=<map>` and resolve every
+  failure. The audit must load every placed actor, including all World Partition
+  cells; a partial load is a failure, never a pass. It checks:
+  - walls and doors as above;
+  - low objects: thin, long barriers under 240 cm are listed for review; confirm
+    each is destructible or is furniture, and shoot low walls;
+  - objects, props and posters: finishes without a physical material are allowed
+    and take a generic mark; they are reported for information only;
+  - clutter: loose items break or are tagged `Sturdy` (furniture);
+  - screens: televisions, monitors and computers are configured
+    `AVictoriaElectronics`, or tagged `NoScreen` with a reason. Name matching
+    cannot find an oddly named screen, so check screens by eye too.
+- Characters are covered by the health standard. Actors spawned during play are
+  not in the saved map; test their spawners' assets separately.
+## Destructible clutter
+
+- Small clutter is destructible wherever possible. A loose item breaks when shot
+  (fragment mesh, low durability, no drop breakage unless it is fragile).
+  Furniture that only moves is tagged `Sturdy`.
+- Clutter merged into one scenery mesh is tagged `VictoriaClutter` with
+  CPU-readable geometry: a shot removes the touching parts it hit as one item and
+  sheds short-lived pieces within the shared chip budget. Nothing may be left
+  floating. The audit cannot find untagged merged clutter; check by shooting.
+- Cloth and other soft dressing keeps marks only.
+
 ## Doors and passages
 
 - Place one `/Game/Blueprints/BP_Door` or child per moving leaf. Keep the
@@ -82,8 +158,14 @@ sound, simulated body or opening in the geometry.
 - Use the shared `UVictoriaDoorDamage` implementation for every playable
   door. No panel health pool. `WoodSoft` and `WoodHard` panel hits shed
   short-lived chips that never block pawns or traces. Penetration opens
-  both faces along the bullet path; the cuts travel with the leaf. Keep
-  the original collider for movement, interaction and penetration costs.
+  both faces along the bullet path; the cuts travel with the leaf, including a
+  fallen one. Bores are ragged and longer along the grain; nearby hits grow and
+  merge them within a bounded size, and severed slivers drop out. Keep the
+  original collider for movement and interaction. A round whose line passes
+  through existing holes in both faces costs no penetration; beside them the
+  leaf keeps its normal cost. A holed leaf drops camera ink and bullet-mark
+  smudges; a round stopped by wood leaves a splintered mark. No bore may become
+  a walkable gap. Test free passage and intact wood beside it.
 - Keep gameplay immediate and visual cuts asynchronous. Batch simultaneous
   hits per leaf, trim only nearby faces and never run a whole-door mesh
   difference per pellet. Current limits per door: 24 active chips for
@@ -111,6 +193,10 @@ sound, simulated body or opening in the geometry.
   local damage as clusters of small punctures/chips, exposing independent backing
   and framing. Spaced shots must preserve unhit bridges, not replace their cluster
   with a large enclosing circular cut. Overlapping punctures may connect naturally.
+  A hit beside existing damage tears out noticeably more than a lone hit, in every
+  wall material (drywall, timber, concrete and brick), bounded by shared tuning.
+  Whether a round penetrates is set by its ammunition and the surface, separately
+  from this growth: a round that does pass through masonry cuts a real hole.
   Empty-air shots must not erode material elsewhere. Timber splintering
   and shallow masonry spalling must remain distinct from soft-facing removal.
   Openings need material-appropriate broken edges, not uniformly bored circles.
@@ -124,7 +210,13 @@ sound, simulated body or opening in the geometry.
   without charging material resistance or exit cost for air. Never ignore the
   actor or its other layers. Door cuts retain their existing penetration policy.
 - Process bounded local cuts off the game thread, with world-wide concurrency,
-  modified-layer, fragment and source-mesh limits in shared tuning. Keep queue,
+  modified-layer, fragment and source-mesh limits in shared tuning. The
+  modified-layer limit counts layers being edited: when it is full, freeze the
+  least recently hit idle layer instead of refusing new damage. A frozen layer
+  keeps its visible holes and matching bullet queries, resumes editing on its
+  next hit without losing or rebuilding committed geometry, and lasts until reset
+  or unload. Test more damaged layers than slots, waking one, and the draw cost
+  as retained layers accumulate. Keep queue,
   damage regions, radius/depth, result triangles and fragments bounded per
   layer/assembly as well. Reaching the region-count limit must not freeze growth
   inside existing regions; combine/reuse compatible damage within local bounds.

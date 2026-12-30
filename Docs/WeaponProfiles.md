@@ -399,6 +399,104 @@ holed-layer removal, solid-cover retention), saved layers, legacy wall,
 ballistics and door suites, Win64 package. The dark crescent inside a hole is
 the shaded wall thickness and is unchanged. Packaged live fire not run.
 
+#### Apartment partitions, 2026-12-29
+
+`/Game/Maps/Apartment` has ten interior partitions rebuilt as wall assemblies
+(2 cm drywall faces on the outside of the old wall, a centre softwood stud on
+full-height panels of 40 cm or more). The outer shell is tagged
+`PerimeterWall`. Convert with `Tools/BuildApartmentWalls.py`; check with
+`Tools/CheckApartmentWalls.py -ApartmentWallsPIE`. The separate ApartmentWalls
+copy used during development was removed. `CheckBallistics.py` now finds the
+divider assembly and expects two drywall faces in its glass-finish calculation
+(reduced damage through the divider is 15.79, was 11.58).
+Path queries and a capsule occupancy grid match the original map exactly.
+
+- **Passed:** all 20 assemblies cut on both faces, player collision still blocks,
+  door interaction suite on the new map, packaged build.
+- Asset validation: no errors; six review notes for baseboard-only trim meshes,
+  which are intentionally nonblocking like the original baseboards.
+- Behaviour change: two thin layers replace 14 cm of solid plaster, so rounds
+  cross partitions more easily. Weapon values are unchanged.
+- The 32 modified-layer budget covers about 10-16 assemblies being edited at once; older ones freeze (below).
+- **Not run:** walked routes, NPC navigation and behaviour, Apartment ballistics
+  suite (it targets the original divider), packaged live fire, performance.
+
+#### Breakable electronics and pass-through props, 2026-12-29
+
+In `/Game/Maps/Apartment` the television (part of `SM_Apt_Media`), the
+monitor and the PC are `AVictoriaElectronics` with plastic penetration. Screens
+crack on the first hit and break at 70 damage (three rifle rounds). Loose items
+no longer end a shot. The cracks are generated geometry: no crack art was
+imported in the project, and Fab was not searched.
+
+- **Passed:** all three crack, darken, shed glass and break; a round through the
+  television and one through a loose item damage a target behind; wall, door and
+  ballistics suites; packaged build.
+- **Not run:** packaged live fire, sparks (not added), per-object hard cores,
+  NPC behaviour, performance.
+
+#### Hit marks on props, posters and objects, 2026-12-29
+
+`VictoriaHitMarks.cpp` marks every visible static surface between a shot's start
+and where it stops. Marks are generated flat geometry using project finishes
+under `/Game/Gameplay/Surfaces/Marks` (no new textures; Fab not searched), up to
+`MaxHitMarks` = 160.
+
+- **Passed (Apartment copy):** four posters, vase, chair, box, figure, kettle,
+  swivel chair and washer marked; budget and smudge removal; collision state
+  restored; wall, ballistics and door suites.
+- Cost: 100 shots across the Apartment averaged 0.24 ms per call, 0.79 ms max.
+  The DoorBurst call average rose from about 1.0 to 2.0 ms.
+- Limits: marks are flat patches and can overhang sharply curved items; the
+  icebox and other fixtures keep their own finish decals; figures or printed
+  glass with non-glass materials do not crack.
+- **Not run:** packaged live fire, every object individually, GPU cost.
+
+#### Frozen wall layers, 2026-12-29
+
+The 32-layer budget no longer stops new walls taking damage: the least recently
+hit idle layer is frozen and keeps its holes until reset or level reload. A grid
+layer drops only its pending occupancy copy; boolean-cut layers keep everything.
+An earlier variant that also dropped tile caches was rejected: it saved about
+14 KB per panel and rebuilt whole panels on waking (50 s total worker time in the
+48-wall round-robin). Meshes stay resident, so memory and draw cost grow with the
+number of damaged layers in the loaded level. No disk save or persistence across
+death, reload or streaming. Bullet marks on props still recycle after 160.
+
+- **Passed:** Apartment copy with four slots (36 layers holed, all still open),
+  waking a frozen wall with both holes (one tile rebuilt), and the earlier wall
+  suites.
+- `CheckWallGrid.py -WallGridMany` now damages 48 walls / 96 layers (64 frozen,
+  2,400 tile components, 316,032 triangles, 23.9 MB committed cache): editor
+  frame avg/p99/max intact 8.35/9.07/14.24, firing 8.52/11.98/45.98, static
+  8.36/9.59/10.00 ms, capped near 120 Hz. Mesh memory and GPU cost not measured.
+
+#### Door bullet holes, 2026-12-29
+
+Doors now have ragged grain-stretched bores that grow when clustered, severed
+slivers that drop, free passage through holes, holes on the fallen leaf, no ink
+or smudge on a holed leaf, and splinter marks where wood stops a round.
+
+- `CheckBallistics.py` changed: the live-fire check now requires an opening
+  through both faces and no smudge (was: two decals at different depths), and
+  adds a free-passage check (damage 20.00 through a hole, 15.37 beside it).
+- **Passed:** ballistics with DoorBurst (max frame 21-26 ms in three warm runs;
+  52-80 ms in the first two runs, likely one-time compilation, not confirmed),
+  door interaction, wall and Apartment copy suites, package.
+- **Not run:** packaged live fire; visual check of a fallen holed leaf; pistol
+  and shotgun door appearance.
+
+#### Columns, audit and weak-round fix, 2026-12-29
+
+The four painted full-height columns merged into `SM_Apt_BuiltIns` (including the
+kitchen support) are now hollow drywall with end caps: 28 assemblies in all.
+Fixed: a round too weak to cross an untouched grid panel committed it to the
+boolean backend, capping it at 128 holes; it now leaves ordinary marks only.
+
+- **Passed:** Apartment copy suite (28/28 assemblies, weak-round check);
+  `AuditDestructibles.py` passes the converted Apartment (0 walls, 0 of 3 doors).
+- PinecrestMotel and ElmStreet are not converted and were not audited.
+
 **Historical incremental wall optimization, 2026-12-29.** Author: Devin; owner/reviewer
 approval pending. Current demo:
 `Builds/WallIncrementalSmoke/Windows/Victoria.exe /Game/Maps/WallDamage`.
@@ -709,3 +807,27 @@ editor that still uses the 10 cm engine default slices guns open while firing
 from the hip and inspecting. `DA_ACR_Handling` recoil travel is limited to
 1 cm in ADS and 4 cm at the hip by `Tools/InstallWeaponProfiles.py`. The Colt
 inspect is carried `INSPECT_PUSH` cm forward by `Tools/BuildM16Colt.py`.
+
+#### Apartment clutter, 2026-12-29
+
+Ten merged scenery meshes are tagged `VictoriaClutter` (a shot removes the
+touching parts it hits) and 60 loose items gained fragments: large ones take two
+rifle rounds, small ones one; the chair and swivel chair are `Sturdy`. Passed:
+dinner spread, coffee mess, PC meal and a loose can break in the Apartment
+suite. Not run: every item, pistol/shotgun, packaged live fire, frame cost of
+repeated clutter rebuilds (mesh conversion is on the game thread).
+
+#### Clustered hits, 2026-12-29
+
+A hit beside existing damage now tears wider in every wall material
+(`ClusterGrowth` .5 per neighbouring hit, capped by `ClusterMaxScale` 1.9 and
+each material's maximum radius; legacy `GrowthArea` raised to .4/.16/.25). A
+round that receives an exit through masonry now cuts a through-hole; current
+ammunition still stops at concrete and brick. A future penetrating round needs
+its own resistance/ammunition tuning.
+
+- **Passed:** clustered hit area about 2.2 times a lone hit for timber, concrete
+  crater and simulated piercing concrete (temporary resistance, restored);
+  drywall cells 1.6 times; wall suites.
+- Test changes: detached-centre rings widened/swept for the larger holes; burst
+  opening bound now counts released pieces.

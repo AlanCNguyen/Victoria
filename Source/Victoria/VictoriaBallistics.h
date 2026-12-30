@@ -21,12 +21,16 @@ public:
 	void InitializeDoor(const class UVictoriaBallisticSettings& Settings);
 	void Strike(UStaticMeshComponent* Leaf, FVector Point, FVector Direction, float Strength, const FHitResult* Exit, bool bWood);
 	bool IsUnlatched() const { return Latch <= 0.f; }
+	// True when the bullet's line crosses the leaf entirely through holes already cut in it.
+	bool IsOpen(UStaticMeshComponent* Leaf, FVector Entry, FVector Exit) const;
 
 private:
 	void ProcessCuts();
 	void ScatterChips(FVector Point, FVector Direction);
 	TWeakObjectPtr<UStaticMeshComponent> CutLeaf;
-	TArray<TPair<FVector, FVector>> PendingCuts;
+	// Leaf-space entry, exit and size of each bore.
+	TArray<TTuple<FVector, FVector, double>> PendingCuts, Holes;
+	TWeakObjectPtr<class UStaticMesh> CutSource;
 	TArray<TWeakObjectPtr<AActor>> Chips;
 	bool bCutInFlight = false;
 	int32 CutCount = 0;

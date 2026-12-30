@@ -38,9 +38,33 @@ def test():
     yield .4
     assert front.get_component_by_class(u.VictoriaDoorDamage), 'kit trace hook'
     assert front.get_component_by_class(u.DynamicMeshComponent), 'entry door cut did not finish'
-    marks = front.get_components_by_class(u.DecalComponent)
-    u.log('BALLISTICS marks ' + str([m.get_world_location() for m in marks]))
-    assert max(m.get_world_location().y for m in marks) - min(m.get_world_location().y for m in marks) > 4, 'entry and exit'
+    # A real hole through both faces replaces the bullet marks.
+    def covered(cut):
+        mesh = cut.get_dynamic_mesh()
+        transform = cut.get_socket_transform('None')
+        points = [transform.transform_location(p)
+                  for p in mesh.get_all_vertex_positions(False)[1].convert_vector_list_to_array()]
+        triangles = [[points[j] for j in mesh.get_triangle_indices(i)[0].to_tuple()]
+                     for i in mesh.get_all_triangle_i_ds()[1].convert_index_list_to_array()]
+
+        def solid(x, z):
+            for a, b, c in triangles:
+                edges = [(q.x-p.x)*(z-p.z) - (q.z-p.z)*(x-p.x) for p, q in ((a,b), (b,c), (c,a))]
+                if (min(edges) >= 0 or max(edges) <= 0) and abs(sum(edges)) > .00001:
+                    return True
+            return False
+        return solid
+
+    camera = game.get_player_camera_manager(world, 0)
+    forward = camera.get_camera_rotation().get_forward_vector()
+    aim = trace(camera.get_camera_location(), camera.get_camera_location() + forward * 600)
+    point = aim.to_dict()['impact_point']
+    solid = covered(front.get_component_by_class(u.DynamicMeshComponent))
+    holes = [(dx, dz) for dx in range(-24, 25) for dz in range(-24, 25) if not solid(point.x+dx*.6, point.z+dz*.6)]
+    assert holes, 'no opening through both faces near the live-fire shot'
+    assert not [d for d in front.get_components_by_class(u.DecalComponent)
+                if d.get_decal_material() and d.get_decal_material().get_name() == 'M_Impact_Decal'], 'smudge remains'
+    assert front.get_component_by_class(u.DynamicMeshComponent).get_editor_property('custom_depth_stencil_value') == 6
     u.log('BALLISTICS live fire passed')
 
     if '-DoorBurst' in u.SystemLibrary.get_command_line():
@@ -143,6 +167,24 @@ def test():
     yield .5
     u.log('BALLISTICS panel passed')
 
+    # A round through an existing hole is free; beside it, the wood still costs the round its strength.
+    health_target = game.get_all_actors_of_class(world, u.VictoriaNPC)[0]
+    health = health_target.get_component_by_class(u.VictoriaHealthComponent)
+    home = health_target.get_actor_location()
+    lose = []
+    for x in (242, 256):
+        health_target.set_actor_location(u.Vector(x, 560, 100), False, True)
+        channel = u.CollisionChannel.ECC_CAMERA
+        health_target.capsule_component.set_collision_response_to_channel(channel, u.CollisionResponseType.ECR_BLOCK)
+        before = health.get_health()
+        hit = trace(u.Vector(x, 460, 150), u.Vector(x, 620, 150))
+        assert hit.to_dict()['hit_actor'] == bedroom, ('door probe', x, hit.to_dict()['hit_actor'])
+        shoot(hit)
+        lose.append(before - health.get_health())
+    u.log('BALLISTICS through hole damage %.2f, through wood %.2f' % tuple(lose))
+    assert lose[0] > lose[1] > 0, ('holes should pass freely', lose)
+    health_target.set_actor_location(home, False, True)
+
     # Aim at the rendered pins from both sides, not at an interior proxy point.
     def at_pin(height, side):
         pin = next(p for p in pins if abs(p.get_world_location().z - height) < 1
@@ -175,8 +217,8 @@ def test():
     initial = health.get_health()
     wall = trace(u.Vector(390, 660, 245), u.Vector(510, 660, 245))
     assert wall
-    divider = next(a for a in game.get_all_actors_of_class(world, u.StaticMeshActor)
-                   if 'SM_Apt_FlatDivider' in str(a.static_mesh_component.static_mesh))
+    divider = next(a for a in game.get_all_actors_of_class(world, u.VictoriaDamageableWall)
+                   if 'Divider' in str(a.static_mesh_component.static_mesh))
     divider.set_editor_property('tags', ['Bulletproof'])
     shoot(wall)
     assert health.get_health() == initial, 'solid cover'
@@ -201,7 +243,8 @@ def test():
     shoot(wall)
     glass_loss = after_wall - health.get_health()
     assert 0 < glass_loss < loss, glass_loss
-    assert abs(glass_loss - 20*(38-16-3.4)/38) < .1, 'glass should not use wood fallback'
+    # The divider is two 2 cm drywall faces (2 resistance plus 2 exit each), then 4 cm of glass.
+    assert abs(glass_loss - 20*(38-8-3.4)/38) < .1, ('glass should not use wood fallback', glass_loss)
     u.log('BALLISTICS inherited finish + two layers passed')
 
     prop = next(a for a in game.get_all_actors_of_class(world, u.VictoriaLooseProp)

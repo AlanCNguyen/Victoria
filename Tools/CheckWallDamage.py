@@ -5,6 +5,89 @@ import traceback
 import unreal as u
 
 
+def missing_area(visual, y0, z0, half=6., step=.25):
+    """Square centimetres of a wall's front face that are gone around (y0, z0)."""
+    mesh, transform = visual.get_dynamic_mesh(), visual.get_socket_transform('None')
+    points = [transform.transform_location(p)
+              for p in mesh.get_all_vertex_positions(False)[1].convert_vector_list_to_array()]
+    front = min(p.x for p in points)
+    faces = []
+    for index in mesh.get_all_triangle_i_ds()[1].convert_index_list_to_array():
+        face = [points[j] for j in mesh.get_triangle_indices(index)[0].to_tuple()]
+        if all(abs(p.x - front) < .01 for p in face) and \
+                max(p.y for p in face) > y0 - half and min(p.y for p in face) < y0 + half and \
+                max(p.z for p in face) > z0 - half and min(p.z for p in face) < z0 + half:
+            faces.append(face)
+
+    def covered(y, z):
+        for a, b, c in faces:
+            edges = [(q.y-p.y)*(z-p.z) - (q.z-p.z)*(y-p.y) for p, q in ((a,b), (b,c), (c,a))]
+            if (min(edges) >= 0 or max(edges) <= 0) and abs(sum(edges)) > .00001:
+                return True
+        return False
+    count = int(2 * half / step)
+    return step * step * sum(not covered(y0 - half + (i + .5) * step, z0 - half + (j + .5) * step)
+                             for i in range(count) for j in range(count))
+
+
+def cluster_growth(walls, shoot_at, gun):
+    """Timber splinters, concrete craters and a future penetrating round all tear out more beside damage."""
+    table = u.load_asset('/Game/Gameplay/Surfaces/DA_SurfaceProperties')
+
+    def measure(tag, y, offset):
+        wall = next(a for a in walls if a.actor_has_tag(tag))
+        component, damage = wall.static_mesh_component, wall.wall_damage
+
+        def fire(dy):
+            result = shoot_at(u.Vector(0, y + dy, 155), u.Vector(1000, y + dy, 155))
+            assert result and result.to_dict()['hit_component'] == component, (tag, dy)
+            u.VictoriaBallistics.continue_shot(gun, result, False, False)
+
+        areas = []
+        for shots in ((0,), (offset,), (30,)):
+            for dy in shots:
+                fire(dy)
+            yield 1.5
+            assert not damage.has_pending_work(), tag
+            visual = damage.get_damage_visual(component)
+            areas.append((missing_area(visual, y + offset / 2, 155, 8), missing_area(visual, y + 30, 155, 6)))
+        lone = areas[0][0]
+        beside = areas[1][0] - lone
+        distant = areas[2][1] - areas[1][1]
+        u.log('WALL CLUSTER %s area cm2 lone=%.2f beside=%.2f distant=%.2f' % (tag, lone, beside, distant))
+        assert lone > 0 and beside > lone * 1.3, (tag, 'a clustered hit did not grow', lone, beside)
+        assert distant < lone * 1.4, (tag, 'a distant hit grew', lone, distant)
+        damage.reset_damage()
+        yield .3
+
+    yield from measure('WallDamageTimber', -500, 3.5)
+    yield from measure('WallDamageHardCover', 500, 2.6)
+    # Stand in for a future armour-piercing round: give concrete a finite resistance for this check only.
+    hard = next(a for a in walls if a.actor_has_tag('WallDamageHardCover'))
+    piercing = table.get_editor_property('resistance')
+    keys = [k for k in piercing.keys() if '17' in str(k)]
+    assert len(keys) == 1, list(piercing.keys())
+    original = float(piercing[keys[0]])
+    assert original == 0, 'concrete is expected to stop current rounds'
+
+    def resist(value):
+        entries = table.get_editor_property('resistance')
+        entries[keys[0]] = value
+        table.set_editor_property('resistance', entries)
+    try:
+        resist(1.)
+        yield from measure('WallDamageHardCover', 500, 2.6)
+        u.VictoriaBallistics.continue_shot(gun, shoot_at(u.Vector(0, 500, 155), u.Vector(1000, 500, 155)), False, False)
+        yield 1.5
+        assert hard.wall_damage.get_opening_count(hard.static_mesh_component) == 1, 'no through-hole in concrete'
+        assert hard.wall_damage.trace_opening(hard.static_mesh_component, u.Vector(390, 500, 155),
+                                              u.Vector(1, 0, 0), u.Vector(1000, 500, 155)) is not None
+        u.log('WALL CLUSTER penetrating round opens concrete')
+    finally:
+        resist(original)
+        hard.wall_damage.reset_damage()
+
+
 def test():
     global capture_frames
     assert hasattr(u, 'VictoriaWallDamage'), 'Missing shared wall-damage implementation'
@@ -42,6 +125,7 @@ def test():
     yield 1
     assert damage.get_opening_count(mesh) > 0, 'live weapon hook did not damage the wall'
     damage.reset_damage()
+    yield from cluster_growth(walls, shoot_at=hit, gun=gun)
 
     assert mesh.get_collision_response_to_channel(u.CollisionChannel.ECC_PAWN) == u.CollisionResponseType.ECR_BLOCK
     assert mesh.get_collision_response_to_channel(u.CollisionChannel.ECC_VISIBILITY) == u.CollisionResponseType.ECR_BLOCK
@@ -175,7 +259,8 @@ def test():
     yield .5
     assert solid(damage.get_damage_visual(mesh), 30, 155), 'still-connected centre fell prematurely'
     assert damage.trace_opening(mesh, u.Vector(399, 30, 155), u.Vector(1, 0, 0), end) is None
-    for i in range(20, 32):
+    # Merged holes can leave a bridge between ring points, so sweep again half a step along.
+    for i in list(range(20, 32)) + [k + .5 for k in range(32)]:
         ring_shot(i)
         yield .1
         if damage.trace_opening(mesh, u.Vector(399, 30, 155), u.Vector(1, 0, 0), end) is not None:
@@ -315,7 +400,9 @@ def test():
     u.log('WALL BURST editor frame avg/max %.2f/%.2f ms, including delayed cuts' %
           (sum(frame_samples) / len(frame_samples), max(frame_samples)))
     settings = u.load_asset('/Game/Gameplay/Surfaces/DA_Ballistics').get_editor_property('wall')
-    assert damage.get_opening_count(mesh) <= settings.get_editor_property('max_cuts_per_layer')
+    # Released facing pieces are recorded as openings on top of the cut regions.
+    u.log('WALL BURST openings=%d' % damage.get_opening_count(mesh))
+    assert damage.get_opening_count(mesh) <= settings.get_editor_property('max_cuts_per_layer') + settings.get_editor_property('max_detached_pieces_per_layer')
     assert not damage.has_pending_work(), 'worker did not drain'
     assert len(wall.get_components_by_class(u.DecalComponent)) <= settings.get_editor_property('max_impact_marks')
     chips = [a for a in game.get_all_actors_with_tag(world, 'VictoriaWallChip')]

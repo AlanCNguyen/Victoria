@@ -1,4 +1,5 @@
 #include "VictoriaSurfaces.h"
+#include "VictoriaWallDamage.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Components/DecalComponent.h"
@@ -113,8 +114,23 @@ EPhysicalSurface UVictoriaSurfaces::Surface(const FHitResult& Hit, bool bDoor) c
 bool UVictoriaSurfaces::ReserveWallLayer(UStaticMeshComponent* Mesh)
 {
 	WallLayers.RemoveAllSwap([](const auto& Layer) { return !Layer.IsValid(); });
-	if (WallLayers.Contains(Mesh)) return true;
-	if (WallLayers.Num() >= FMath::Clamp(GetSettings().Wall.MaxModifiedLayers, 0, 128)) return false;
+	// The list runs from least to most recently hit.
+	if (WallLayers.Remove(Mesh))
+	{
+		WallLayers.Add(Mesh);
+		return true;
+	}
+	const int32 Limit = FMath::Clamp(GetSettings().Wall.MaxModifiedLayers, 0, 128);
+	if (!Limit) return false;
+	// Full: freeze the longest-untouched idle layers. Their holes stay.
+	for (int32 I = 0; I < WallLayers.Num() && WallLayers.Num() >= Limit;)
+	{
+		auto* Old = WallLayers[I].Get();
+		auto* Damage = Old->GetOwner()->FindComponentByClass<UVictoriaWallDamage>();
+		if (!Damage || Damage->Freeze(Old)) WallLayers.RemoveAt(I);
+		else ++I;
+	}
+	if (WallLayers.Num() >= Limit) return false;
 	WallLayers.Add(Mesh);
 	return true;
 }

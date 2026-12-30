@@ -7,6 +7,9 @@
 #include "Components/DynamicMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "DynamicMesh/MeshTransforms.h"
+#include "DynamicMesh/Operations/MergeCoincidentMeshEdges.h"
+#include "Selections/MeshConnectedComponents.h"
+#include "VictoriaCameraFeedSettings.h"
 #include "DynamicSubmesh3.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
@@ -21,6 +24,7 @@
 #include "StaticMeshResources.h"
 #include "TimerManager.h"
 #include "VictoriaDoorInteraction.h"
+#include "VictoriaElectronics.h"
 #include "VictoriaHealthComponent.h"
 #include "VictoriaLooseProp.h"
 #include "VictoriaSurfaces.h"
@@ -47,7 +51,7 @@ namespace
 
 namespace VictoriaDamageGeometry
 {
-	bool CutHole(UE::Geometry::FDynamicMesh3& Panel, FVector A, FVector B, double RadiusScale)
+	bool CutHole(UE::Geometry::FDynamicMesh3& Panel, FVector A, FVector B, double RadiusScale, FVector Grain)
 	{
 		using namespace UE::Geometry;
 		const FVector Axis = (B - A).GetSafeNormal();
@@ -55,16 +59,24 @@ namespace VictoriaDamageGeometry
 		const FVector Start = A - Axis * 5.;
 		FCylinderGenerator Bore;
 		Bore.bCapped = true;
-		Bore.AngleSamples = 10;
+		constexpr int32 Sides = 14;
+		Bore.AngleSamples = Sides;
 		Bore.Radius[0] = .75 * RadiusScale;
 		Bore.Radius[1] = 1.65 * RadiusScale;
 		Bore.Height = FVector::Distance(A, B) + 10.;
 		Bore.Generate();
-		// Uneven, elongated edges leave splintered openings rather than drilled circles.
-		for (int32 i = 0; i < Bore.Vertices.Num(); ++i)
-			Bore.Vertices[i].Y *= (i % 2) ? 1.6 : .85;
+		// Torn fibres: a ragged rim, long along the grain and narrow across it.
+		FRandomStream Random(GetTypeHash(A));
+		double Rim[Sides];
+		for (int32 I = 0; I < Sides; ++I) Rim[I] = Random.FRandRange(.65f, 1.3f) * (I % 2 ? .85 : 1.);
+		for (auto& Vertex : Bore.Vertices)
+		{
+			const int32 Side = (FMath::RoundToInt(FMath::Atan2(Vertex.Y, Vertex.X) * Sides / UE_TWO_PI) + Sides) % Sides;
+			Vertex.X *= Rim[Side] * .75;
+			Vertex.Y *= Rim[Side] * 1.6;
+		}
 		FDynamicMesh3 Cutter(&Bore), Result;
-		MeshTransforms::ApplyTransform(Cutter, FTransform(FQuat::FindBetweenNormals(FVector::UpVector, Axis), Start));
+		MeshTransforms::ApplyTransform(Cutter, FTransform(FRotationMatrix::MakeFromZY(Axis, Grain).ToQuat(), Start));
 
 		// Trim only nearby faces. A solid difference on the entire decorated door
 		// also intersects every previous bore and gets slower with every hit.
@@ -106,7 +118,7 @@ namespace VictoriaDamageGeometry
 
 namespace
 {
-	void DropLeaf(UStaticMeshComponent* Leaf, FVector Direction)
+	void DropLeaf(UStaticMeshComponent* Leaf, FVector Direction, const UDynamicMeshComponent* Perforated)
 	{
 		// A simple, non-blocking debris body also works for complex-only vendor meshes.
 		const auto Bounds = Leaf->GetStaticMesh()->GetBounds();
@@ -129,6 +141,17 @@ namespace
 		Visual->SetupAttachment(Body);
 		Visual->RegisterComponent();
 		Visual->SetWorldTransform(Leaf->GetComponentTransform());
+		if (Perforated)
+		{
+			Visual->SetVisibility(false);
+			auto* Torn = NewObject<UDynamicMeshComponent>(Debris);
+			Torn->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Torn->SetupAttachment(Body);
+			for (int32 Slot = 0; Slot < Leaf->GetNumMaterials(); ++Slot) Torn->SetMaterial(Slot, Leaf->GetMaterial(Slot));
+			Torn->RegisterComponent();
+			Torn->SetWorldTransform(Leaf->GetComponentTransform());
+			Torn->SetMesh(UE::Geometry::FDynamicMesh3(*Perforated->GetMesh()));
+		}
 		const FVector Normal = Leaf->GetForwardVector() * FMath::Sign(Direction.Dot(Leaf->GetForwardVector()));
 		Body->SetSimulatePhysics(true);
 		Body->SetPhysicsLinearVelocity(Normal * 130.);
@@ -141,6 +164,52 @@ void UVictoriaDoorDamage::InitializeDoor(const UVictoriaBallisticSettings& Setti
 {
 	Latch = Settings.LatchHealth;
 	HingeHealth.Init(Settings.HingeHealth, UVictoriaDoorHandleComponent::HingeCount);
+}
+
+namespace
+{
+	// Small connected pieces of a welded copy, each with its triangles and bounds.
+	TArray<TPair<FBox, TArray<int32>>> SmallPieces(const UE::Geometry::FDynamicMesh3& Panel)
+	{
+		using namespace UE::Geometry;
+		FDynamicMesh3 Welded(Panel);
+		FMergeCoincidentMeshEdges Weld(&Welded);
+		Weld.OnlyUniquePairs = false;
+		Weld.Apply();
+		FMeshConnectedComponents Connected(&Welded);
+		Connected.FindConnectedTriangles();
+		TArray<TPair<FBox, TArray<int32>>> Result;
+		for (const auto& Component : Connected.Components)
+		{
+			FBox Bounds(ForceInit);
+			for (int32 ID : Component.Indices)
+			{
+				const auto Triangle = Welded.GetTriangle(ID);
+				for (int32 Corner = 0; Corner < 3; ++Corner) Bounds += FVector(Welded.GetVertex(Triangle[Corner]));
+			}
+			if (Bounds.GetExtent().GetMax() <= 6.) Result.Emplace(Bounds, Component.Indices);
+		}
+		return Result;
+	}
+}
+
+bool UVictoriaDoorDamage::IsOpen(UStaticMeshComponent* Leaf, FVector Entry, FVector Exit) const
+{
+	using namespace UE::Geometry;
+	if (!PerforatedLeaf || CutLeaf.Get() != Leaf || Leaf->GetStaticMesh() != CutSource.Get()) return false;
+	const auto& Transform = Leaf->GetComponentTransform();
+	const FVector A = Transform.InverseTransformPosition(Entry), B = Transform.InverseTransformPosition(Exit);
+	const FVector Direction = (B - A).GetSafeNormal();
+	// Only lines near a bore count, so a graze past the edge of the leaf is not mistaken for a hole.
+	if (!Holes.ContainsByPredicate([&](const auto& Hole)
+		{ return FMath::PointDistToSegment((Hole.template Get<0>() + Hole.template Get<1>()) * .5, A, B) < 7.; }))
+		return false;
+	const auto& Mesh = *PerforatedLeaf->GetMesh();
+	const FRay3d Ray(FVector3d(A - Direction * .5), FVector3d(Direction));
+	const int32 Triangle = TMeshQueries<FDynamicMesh3>::FindHitTriangle_LinearSearch(Mesh, Ray);
+	if (Triangle < 0) return true;
+	return TMeshQueries<FDynamicMesh3>::TriangleIntersection(Mesh, Triangle, Ray).RayParameter >
+		FVector::Distance(A, B) + 1.;
 }
 
 void UVictoriaDoorDamage::ProcessCuts()
@@ -164,21 +233,53 @@ void UVictoriaDoorDamage::ProcessCuts()
 
 	// One worker owns a private mesh per door. Pellets arriving together share
 	// one render update; hits during a cut are applied to its result in order.
+	const FVector Grain = FVector::UpVector;
 	AsyncTask(ENamedThreads::AnyBackgroundThreadNormalTask,
-		[Weak = TWeakObjectPtr<UVictoriaDoorDamage>(this), LOD, Panel = MoveTemp(Panel),
+		[Weak = TWeakObjectPtr<UVictoriaDoorDamage>(this), LOD, Grain, Panel = MoveTemp(Panel),
 		 Cuts = MoveTemp(PendingCuts)]() mutable
 	{
 		bool bChanged = false;
+		TArray<FVector> Loose;
 		if (!LOD || FStaticMeshLODResourcesToDynamicMesh::Convert(LOD.GetReference(), {}, Panel))
+		{
+			const auto Before = SmallPieces(Panel);
 			for (const auto& Cut : Cuts)
-				bChanged |= CutHole(Panel, Cut.Key, Cut.Value);
-		AsyncTask(ENamedThreads::GameThread, [Weak, bChanged, Panel = MoveTemp(Panel)]() mutable
+				bChanged |= CutHole(Panel, Cut.Get<0>(), Cut.Get<1>(), Cut.Get<2>(), Grain);
+			// Slivers that the bores have severed drop out instead of floating in the opening.
+			if (bChanged)
+			{
+				TArray<int32> Removed;
+				for (const auto& Piece : SmallPieces(Panel))
+					if (!Before.ContainsByPredicate([&Piece](const auto& Old)
+						{ return Old.Key.Min.Equals(Piece.Key.Min, .05) && Old.Key.Max.Equals(Piece.Key.Max, .05); }))
+					{
+						Removed.Append(Piece.Value);
+						Loose.Add(Piece.Key.GetCenter());
+					}
+				UE::Geometry::FDynamicMeshEditor Editor(&Panel);
+				Editor.RemoveTriangles(Removed, true);
+			}
+		}
+		AsyncTask(ENamedThreads::GameThread, [Weak, bChanged, Loose = MoveTemp(Loose), Panel = MoveTemp(Panel)]() mutable
 		{
 			auto* Damage = Weak.Get();
 			if (!Damage || !Damage->IsRegistered() || !Damage->CutLeaf.IsValid() ||
 				Damage->IsDetached()) return;
 			if (bChanged)
-				ShowCuts(Damage->CutLeaf.Get(), Damage->PerforatedLeaf, MoveTemp(Panel));
+			{
+				auto* Leaf = Damage->CutLeaf.Get();
+				ShowCuts(Leaf, Damage->PerforatedLeaf, MoveTemp(Panel));
+				Damage->CutSource = Leaf->GetStaticMesh();
+				// Like damaged walls: no camera ink, and the hole replaces the bullet-mark smudge.
+				Damage->PerforatedLeaf->SetCustomDepthStencilValue(static_cast<int32>(EVictoriaStencilClass::DamagedSurface));
+				Damage->PerforatedLeaf->SetRenderCustomDepth(true);
+				auto* Surfaces = Damage->GetWorld()->GetSubsystem<UVictoriaSurfaces>();
+				for (auto* Decal : TInlineComponentArray<UDecalComponent*>(Damage->GetOwner()))
+					if (Decal->GetAttachParent() == Leaf && Decal->GetDecalMaterial() == Surfaces->ImpactDecal)
+						Decal->DestroyComponent();
+				for (int32 I = 0; I < FMath::Min(Loose.Num(), 4); ++I)
+					Damage->ScatterChips(Leaf->GetComponentTransform().TransformPosition(Loose[I]), Leaf->GetForwardVector());
+			}
 			if (!Damage->PendingCuts.IsEmpty()) Damage->ProcessCuts();
 			else Damage->bCutInFlight = false;
 		});
@@ -242,7 +343,13 @@ void UVictoriaDoorDamage::Strike(UStaticMeshComponent* Leaf, FVector Point, FVec
 			++CutCount;
 			CutLeaf = Leaf;
 			const auto& Transform = Leaf->GetComponentTransform();
-			PendingCuts.Emplace(Transform.InverseTransformPosition(Point), Transform.InverseTransformPosition(Exit->ImpactPoint));
+			const FVector A = Transform.InverseTransformPosition(Point), B = Transform.InverseTransformPosition(Exit->ImpactPoint);
+			// Hits beside earlier bores tear out more, so clusters join into one ragged opening.
+			const FVector Middle = (A + B) * .5;
+			const int32 Near = Holes.FilterByPredicate([&Middle](const auto& Hole)
+				{ return FVector::Dist((Hole.template Get<0>() + Hole.template Get<1>()) * .5, Middle) < 5.; }).Num();
+			PendingCuts.Emplace(A, B, FMath::Min(1.6, FMath::Sqrt(1. + .5 * Near)));
+			Holes.Emplace(PendingCuts.Last());
 			if (!bCutInFlight)
 			{
 				bCutInFlight = true;
@@ -259,7 +366,7 @@ void UVictoriaDoorDamage::Strike(UStaticMeshComponent* Leaf, FVector Point, FVec
 		TArray<UChildActorComponent*> Children;
 		GetOwner()->GetComponents(Children);
 		for (auto* Child : Children) Child->DestroyChildActor();
-		DropLeaf(Leaf, Direction);
+		DropLeaf(Leaf, Direction, PerforatedLeaf);
 	}
 	else if (bLatched && IsUnlatched() && FMath::Abs(Hinge->GetRelativeRotation().Yaw) < 10.)
 	{
@@ -280,7 +387,7 @@ void UVictoriaBallistics::ContinueShot(AActor* Weapon, const FHitResult& Hit, bo
 	bool bPistol = false;
 	for (auto* Class = Weapon->GetClass(); Class; Class = Class->GetSuperClass())
 		bPistol |= Class->GetName().Contains("Pistol");
-	const auto* Surfaces = Weapon->GetWorld()->GetSubsystem<UVictoriaSurfaces>();
+	auto* Surfaces = Weapon->GetWorld()->GetSubsystem<UVictoriaSurfaces>();
 	const auto& Settings = Surfaces->GetSettings();
 	const auto& Shot = IsShotgun ? Settings.Shotgun : bPistol ? Settings.Pistol : Settings.Rifle;
 	const float Budget = Shot.Budget;
@@ -323,6 +430,20 @@ void UVictoriaBallistics::ContinueShot(AActor* Weapon, const FHitResult& Hit, bo
 				Hit.TraceEnd, ECC_Camera, Query)) break;
 			continue;
 		}
+		if (bDoor && !bHardware)
+			if (const auto* Damaged = Target->FindComponentByClass<UVictoriaDoorDamage>())
+			{
+				FHitResult Far;
+				if (Mesh->LineTraceComponent(Far, Current.ImpactPoint + Direction * 60., Current.ImpactPoint - Direction * .1,
+						FCollisionQueryParams(SCENE_QUERY_STAT(VictoriaDoorAir), false)) &&
+					Damaged->IsOpen(Mesh, Current.ImpactPoint, Far.ImpactPoint))
+				{
+					Query.AddIgnoredComponent(Mesh);
+					if (!Weapon->GetWorld()->LineTraceSingleByChannel(Current, Current.ImpactPoint + Direction * .01,
+						Hit.TraceEnd, ECC_Camera, Query)) break;
+					continue;
+				}
+			}
 		// The apartment entry leaf was authored with decal reception disabled.
 		if (bDoor && !Mesh->bReceivesDecals) Mesh->SetReceivesDecals(true);
 		const float Scale = Step ? Pellet * Remaining / Budget : Pellet;
@@ -333,8 +454,28 @@ void UVictoriaBallistics::ContinueShot(AActor* Weapon, const FHitResult& Hit, bo
 			else
 				UGameplayStatics::ApplyPointDamage(Target, Shot.EnvironmentDamage * Scale, Direction, Current,
 					Shooter ? Shooter->GetController() : nullptr, Weapon, UVictoriaBulletDamage::StaticClass());
-			break;
+			// Loose items are mostly hollow: a round that can cross their material carries on,
+			// paying for a thin shell instead of the whole collision box. Unknown items count as plastic.
+			FHitResult Skin = Current;
+			Skin.Component = Prop->Visual;
+			bool bUnused;
+			const EPhysicalSurface Type = Surfaces->Surface(Skin);
+			const float Shell = Type == SurfaceType_Default
+				? (Settings.Surfaces ? Settings.Surfaces.Get() : GetDefault<UVictoriaSurfaceProperties>())->Resistance.FindRef(SurfaceType20)
+				: Surfaces->Resistance(Skin, false, bUnused);
+			const FVector Entry = Current.ImpactPoint;
+			FHitResult Through;
+			if (Shell <= 0.f || !Prop->Body->LineTraceComponent(Through, Entry + Direction * 200., Entry - Direction * .1,
+				FCollisionQueryParams(SCENE_QUERY_STAT(VictoriaPropExit), false)) || Through.bStartPenetrating) break;
+			Remaining -= Shell * FMath::Min(4.f, float(FVector::Distance(Entry, Through.ImpactPoint))) + Settings.ExitCost;
+			if (Remaining <= 0.f) break;
+			Query.AddIgnoredActor(Prop);
+			if (!Weapon->GetWorld()->LineTraceSingleByChannel(Current, Entry + Direction * .01, Hit.TraceEnd,
+				ECC_Camera, Query)) break;
+			continue;
 		}
+		if (auto* Device = Cast<AVictoriaElectronics>(Target))
+			Device->Strike(Current.ImpactPoint, Direction, Shot.EnvironmentDamage * Scale);
 		if (Step > 0)
 		{
 			if (Mesh) MarkImpact(Current, Decal);
@@ -372,11 +513,12 @@ void UVictoriaBallistics::ContinueShot(AActor* Weapon, const FHitResult& Hit, bo
 				Damage->RegisterComponent();
 			}
 			Damage->Strike(Mesh, Start, Direction, Scale * Shot.EnvironmentDamage, bExit ? &Exit : nullptr, bWood);
+			if (!bExit && bWood && !bHardware) Surfaces->MarkSurface(Mesh, Current);
 		}
 		if (Wall) Wall->Strike(Mesh, Start, Direction, bExit ? &Exit : nullptr, Shot.WallHoleRadius,
 			Surfaces->Surface(Current));
 		if (!bExit) break;
-		++Layer;
+		if (!Cast<AVictoriaElectronics>(Target)) ++Layer;
 		Remaining -= Cost * FMath::Max(1.f, float(FVector::Distance(Start, Exit.ImpactPoint))) + Settings.ExitCost;
 		if (Remaining <= 0.f) break;
 		if (!Decal) Decal = Surfaces->ImpactDecal;
@@ -389,4 +531,5 @@ void UVictoriaBallistics::ContinueShot(AActor* Weapon, const FHitResult& Hit, bo
 		if (!Weapon->GetWorld()->LineTraceSingleByChannel(Current, Start + Direction * .01, Hit.TraceEnd,
 			ECC_Camera, Query)) break;
 	}
+	Surfaces->MarkShot(Weapon, Shooter, Hit, Current, Direction);
 }

@@ -92,6 +92,25 @@ unsupported source on the legacy path; never approximate a compound room shell
 as a filled box. Review generated seams, rim/side UVs and sub-cell bridges through
 the camera feed. This is not an automatic arbitrary-building preparation tool.
 
+## Hit feedback for props, posters and electronics
+
+Every new or revised shootable object follows "Hit marks on props, posters and
+objects" in `Docs/EnvironmentGameplayStandards.md`. Give each finish the physical
+material that describes how it breaks. For a television, monitor or computer use
+`AVictoriaElectronics` and record the screen centre, normal, half size and powered
+slots (see `Tools/BuildApartmentWalls.py`). Shoot the object and check the mark
+sits on the visible surface through the camera feed. Do not add per-object hit
+scripts; extend `VictoriaHitMarks` for a new material response.
+
+Interior wall, column and door assets must be delivered damage-ready (see
+"Destructible interior walls and doors" in Environment Gameplay Standards); do
+not merge a wall into a furniture or built-in mesh.
+
+Small clutter ships destructible (see "Destructible clutter" in Environment
+Gameplay Standards): loose items get fragments; merged clutter gets the
+`VictoriaClutter` tag and CPU access. `Tools/InstallClutter.py` is the Apartment
+example. A finish without a physical material is acceptable and marks generically.
+
 ## Validate
 Run the read-only check against saved content, using the narrowest folder
 or package covering the change. Build VictoriaEditor first. Set `UE_ROOT`
