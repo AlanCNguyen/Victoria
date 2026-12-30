@@ -12,7 +12,7 @@ If this summary and those disagree, the full documents win.
 
 1. Install Unreal Engine 5.9 (same patch version as ours), Git and Git LFS.
 2. Run `git lfs install`, then clone the repo. **Do not open the project yet.**
-3. The repo does not include Fab packs or some generated content. Extract the vendor archive we send into the root of your clone. Then `git status` should show no changes.
+3. The repo does not include Fab packs or some generated content. Extract the vendor archive we send into the root of your clone. Then `git status` should show no changes. The archive covers the game systems, `MainMenu` and `Apartment` (your reference map) only. Do not open or save other maps; they will have missing assets. Ask if you need more of a pack.
 4. Get the game code compiled, one of:
    - Build it yourself (needs Visual Studio with C++ game development tools):
      `<UE>\Engine\Build\BatchFiles\Build.bat VictoriaEditor Win64 Development <repo>\Victoria.uproject -waitmutex`
